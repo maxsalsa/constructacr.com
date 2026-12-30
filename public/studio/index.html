@@ -1,34 +1,949 @@
-<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Estudio de planos 2D/3D | CONSTRUCTA CR</title>
-<style>body{font:15px system-ui;margin:0;background:#0f1420;color:#e8ecf4}main{max-width:1100px;margin:auto;padding:16px}textarea,input{border-radius:8px;padding:8px;font:inherit;border:1px solid #445}textarea{width:100%;min-height:70px;box-sizing:border-box}button{background:#f2a900;border:0;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer;margin:2px}button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:12px}.c{background:#1a2132;border-radius:12px;padding:10px}canvas,svg{width:100%;background:#fff;border-radius:8px}small{color:#9aa7c0}table{width:100%;border-collapse:collapse}td,th{padding:4px;text-align:left}td input{width:100%;box-sizing:border-box}.w{color:#ffd37a}.e{color:#ff8a8a}</style>
-<main><h1>Estudio de planos 2D/3D</h1><p><small>Describa la vivienda; el motor valida y genera plano y volumen. Referencial: requiere firma de profesional (CFIA).</small></p>
-<label for="t">Descripción</label><textarea id="t">Casa con 3 dormitorios, 2 baños, comedor y garaje</textarea>
-<p><label for="k">Clave Gemini (opcional, solo se mantiene en memoria)</label> <input id="k" type="password" autocomplete="off" placeholder="opcional"></p>
-<p><button id="go">Generar</button> <label>Giro 3D <input id="yaw" type="range" min="0" max="360" value="35"></label> <span id="st" role="status" aria-live="polite"></span></p>
-<div class="g"><div class="c"><h2>Plano 2D</h2><div id="p2"></div></div><div class="c"><h2>Vista 3D</h2><canvas id="p3" width="600" height="420" role="img" aria-label="Vista 3D"></canvas></div></div>
-<div class="c" style="margin-top:12px"><h2>Ambientes</h2><table><caption class="sr"><small>Edite nombre, ancho y fondo; se revalida al escribir.</small></caption><thead><tr><th scope="col">Nombre</th><th scope="col">Ancho (m)</th><th scope="col">Fondo (m)</th></tr></thead><tbody id="rt"></tbody></table><ul id="wr" role="status" aria-live="polite"></ul></div>
-<div class="c" style="margin-top:12px"><h2>Descargas</h2><div role="group" aria-label="Descargas"><button data-f="svg">SVG</button><button data-f="dxf">DXF</button><button data-f="glb">GLB</button><button data-f="obj">OBJ</button><button data-f="ifc">IFC</button></div></div></main>
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Estudio CAD 2D/3D, 5 Láminas CFIA &amp; Presupuesto APU | CONSTRUCTA CR</title>
+  <style>
+    :root {
+      --bg: #0c111d;
+      --surface: #151e30;
+      --surface-2: #1d2942;
+      --border: #2e3d5c;
+      --text: #eaf0f8;
+      --muted: #9fb0cc;
+      --brand: #f2a900;
+      --brand-ink: #11151c;
+      --ok: #34d399;
+      --warn: #ffd37a;
+      --err: #ff8a8a;
+      color-scheme: dark;
+    }
+    body {
+      font: 14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      accent-color: var(--brand);
+    }
+    main { max-width: 1280px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 1.45rem; margin: 0 0 4px; }
+    h2 { font-size: 1.05rem; margin: 0 0 8px; }
+    small, .muted { color: var(--muted); }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-top: 12px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    textarea, input, select {
+      background: #0f1626;
+      color: var(--text);
+      border: 1px solid #3a4c70;
+      border-radius: 8px;
+      padding: 7px 9px;
+      font: inherit;
+    }
+    textarea { width: 100%; min-height: 62px; box-sizing: border-box; }
+    button {
+      background: var(--brand);
+      color: var(--brand-ink);
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 13px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.sec {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-weight: 600;
+    }
+    button.sec[aria-pressed="true"] {
+      border-color: var(--brand);
+      color: var(--brand);
+    }
+    button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 3px solid #fff;
+      outline-offset: 2px;
+    }
+    /* Modern accessible single-row scrolling tablist with non-color underline */
+    .tablist {
+      display: flex;
+      overflow-x: auto;
+      gap: 4px;
+      border-bottom: 1px solid var(--border);
+      margin-top: 14px;
+    }
+    .tablist [role="tab"] {
+      flex: none;
+      position: relative;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 8px 8px 0 0;
+      padding: 10px 16px;
+    }
+    .tablist [role="tab"][aria-selected="true"] {
+      color: var(--brand);
+    }
+    .tablist [role="tab"][aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-bottom: 3px solid var(--brand);
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .viewport-box {
+      background: #fff;
+      border-radius: 8px;
+      overflow: hidden;
+      position: relative;
+    }
+    canvas, svg { width: 100%; display: block; background: #fff; border-radius: 8px; }
+    #p2 svg { cursor: grab; user-select: none; touch-action: none; }
+    #p2 svg.dragging { cursor: grabbing; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 5px 4px; text-align: left; border-bottom: 1px solid #25334f; }
+    td input, td select { width: 100%; box-sizing: border-box; padding: 5px 6px; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #064e3b;
+      color: #a7f3d0;
+    }
+    .w { color: var(--warn); }
+    .e { color: var(--err); }
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 8px;
+      margin: 10px 0;
+    }
+    .kpi {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .kpi strong { display: block; font-size: 1.08rem; color: var(--brand); }
+    /* Progressive enhancement fallback when accent-color is unsupported */
+    @supports not (accent-color: #f2a900) {
+      input[type="checkbox"] { outline: 1px solid #f2a900; }
+      input[type="range"] { border: 1px solid #f2a900; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Estudio CAD/BIM 2D/3D, 5 Láminas CFIA &amp; Presupuesto APU | CONSTRUCTA CR</h1>
+    <p><small>Catálogo GICM de 25 diseños originales de Costa Rica (Ley 7600, Bono CFIA, multinivel P1..P8 con escaleras en U), editor CAD con snap magnético y motor APU en vivo (CRC/USD BCCR). Referencial: requiere firma de profesional incorporado al CFIA.</small></p>
+  </header>
+
+  <section class="card" aria-label="Catálogo GICM y generación IA">
+    <div class="toolbar">
+      <label for="preset-sel"><strong>Catálogo GICM (25 Diseños):</strong></label>
+      <select id="preset-sel" name="preset" aria-label="Seleccionar diseño del catálogo GICM de 25 plantillas"></select>
+      <span id="preset-badge" class="badge"></span>
+    </div>
+    <p id="preset-desc" class="muted" style="margin:6px 0"></p>
+    <div style="margin-top:8px">
+      <label for="t">Descripción en lenguaje natural (o edite el diseño cargado)</label>
+      <textarea id="t" name="descripcion" aria-label="Descripción arquitectónica de la vivienda o edificio">Casa con 3 dormitorios, 2 baños, comedor y garaje</textarea>
+    </div>
+    <div class="toolbar" style="margin-top:8px">
+      <label for="k">Clave Gemini (opcional, solo en memoria)</label>
+      <input id="k" name="gemini_key" type="password" autocomplete="off" placeholder="opcional (gemini-helium)" aria-label="Clave API Gemini opcional en memoria">
+      <button type="button" id="go">Generar desde texto</button>
+      <span id="st" role="status" aria-live="polite"></span>
+    </div>
+  </section>
+
+  <div class="tablist" role="tablist" aria-label="Módulos del Estudio CONSTRUCTA CR">
+    <button type="button" role="tab" id="tab-cad" aria-selected="true" tabindex="0">1. Estudio CAD 2D/3D &amp; 5 Láminas CFIA</button>
+    <button type="button" role="tab" id="tab-apu" aria-selected="false" tabindex="-1">2. APU &amp; Presupuesto en Vivo (CRC / USD)</button>
+  </div>
+
+  <!-- TAB PANEL 1: CAD 2D/3D & 5 CFIA SHEETS -->
+  <div id="panel-cad" role="tabpanel" aria-labelledby="tab-cad">
+    <div>
+      <div class="card">
+        <div class="toolbar">
+          <label for="sheet-sel"><strong>Lámina CFIA A0:</strong></label>
+          <select id="sheet-sel" name="sheet" aria-label="Seleccionar lámina constructiva CFIA A0">
+            <option value="A-01">A-01 · Planta Arquitectónica Acotada (Editor Interactivo)</option>
+            <option value="A-02">A-02 · Planta de Techos y Evacuación Pluvial</option>
+            <option value="E-01">E-01 · Planta Estructural / Cimentaciones y Ejes CSCR</option>
+            <option value="M-01">M-01 · Instalaciones Electromecánicas (Agua, Sanitaria, NEC)</option>
+            <option value="V-01">V-01 · Lámina 4 Vistas (Cliente Amueblada vs. Ingeniero CFIA)</option>
+          </select>
+
+          <label for="level-sel">Nivel activo:</label>
+          <select id="level-sel" name="active_level" aria-label="Seleccionar piso activo P1 a P8"></select>
+
+          <label for="levels-count">Total niveles (P1..P8):</label>
+          <input id="levels-count" name="levels_count" type="number" min="1" max="8" step="1" value="1" style="width:58px" aria-label="Cantidad total de niveles del edificio">
+
+          <label for="snap-sel">Snap magnético:</label>
+          <select id="snap-sel" name="snap_grid" aria-label="Seleccionar paso de snap magnético en centímetros">
+            <option value="0.05">5 cm (0.05 m)</option>
+            <option value="0.1" selected>10 cm (0.10 m)</option>
+            <option value="0.25">25 cm (0.25 m)</option>
+            <option value="0.5">50 cm (0.50 m)</option>
+          </select>
+
+          <label for="ley7600-chk">
+            <input id="ley7600-chk" name="ley7600" type="checkbox" aria-label="Activar validación y rampa Ley 7600">
+            <span>Ley 7600 (1:12 + Ø1.50m)</span>
+          </label>
+        </div>
+
+        <div class="toolbar" style="margin-top:8px">
+          <button type="button" class="sec" id="btn-add-room">+ Ambiente</button>
+          <button type="button" class="sec" id="btn-add-win">+ Ventana</button>
+          <button type="button" class="sec" id="btn-add-door">+ Puerta</button>
+          <button type="button" class="sec" id="btn-auto-pack">Re-empacar planta</button>
+          <small>Tip CAD (A-01): Arrastre cualquier ambiente para moverlo con grilla magnética; arrastre su esquina inferior-derecha para redimensionar.</small>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2 id="sheet-heading">Plano 2D · A-01</h2>
+          <div id="p2" class="viewport-box"></div>
+        </div>
+        <div class="card">
+          <div class="toolbar" style="justify-content:space-between;margin-bottom:6px">
+            <h2>Volumen 3D Multinivel</h2>
+            <div class="toolbar">
+              <label for="yaw">Giro 3D</label>
+              <input id="yaw" name="yaw_3d" type="range" min="0" max="360" value="35" aria-label="Ángulo de giro 3D en grados">
+              <label for="roof-chk">
+                <input id="roof-chk" name="show_roof" type="checkbox" checked aria-label="Mostrar cubierta de techo en vista 3D">
+                <span>Techo</span>
+              </label>
+              <label for="mode3d-sel">Modo:</label>
+              <select id="mode3d-sel" name="mode_3d" aria-label="Modo de visualización 3D Cliente o Ingeniero CFIA">
+                <option value="cliente">Cliente (Paleta &amp; Aberturas)</option>
+                <option value="ingeniero">Ingeniero CFIA (Obra Gris CSCR)</option>
+              </select>
+            </div>
+          </div>
+          <canvas id="p3" width="620" height="440" role="img" aria-label="Vista axonométrica 3D multinivel"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Tabla Editable de Ambientes (Nivel Activo)</h2>
+        <div style="overflow-x:auto">
+          <table>
+            <caption><small>Edite nombre, coordenadas X/Y, ancho y fondo; valida áreas INVU y Ley 7600 en tiempo real.</small></caption>
+            <thead>
+              <tr>
+                <th scope="col">Ambiente</th>
+                <th scope="col">Tipo</th>
+                <th scope="col">X (m)</th>
+                <th scope="col">Y (m)</th>
+                <th scope="col">Ancho (m)</th>
+                <th scope="col">Fondo (m)</th>
+                <th scope="col">Ventanas</th>
+              </tr>
+            </thead>
+            <tbody id="rt"></tbody>
+          </table>
+        </div>
+        <ul id="wr" role="status" aria-live="polite"></ul>
+      </div>
+
+      <div class="card">
+        <h2>Exportación CAD / BIM &amp; Láminas CFIA</h2>
+        <div class="toolbar" role="group" aria-label="Descargas de archivos CAD y BIM">
+          <button type="button" data-f="svg">Descargar Lámina Activa (SVG)</button>
+          <button type="button" id="dl-all-sheets" class="sec">Descargar 5 Láminas CFIA (A-01..V-01)</button>
+          <button type="button" data-f="dxf">DXF (LibreCAD/AutoCAD)</button>
+          <button type="button" data-f="glb">GLB 3D</button>
+          <button type="button" data-f="obj">OBJ 3D</button>
+          <button type="button" data-f="ifc">IFC4 BIM</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB PANEL 2: LIVE APU BUDGET ENGINE + PDF 1.4 -->
+  <div id="panel-apu" role="tabpanel" aria-labelledby="tab-apu" hidden="until-found">
+    <div>
+      <div class="card">
+        <div class="toolbar">
+          <label for="ver-sel"><strong>Versión Presupuesto (4 etapas):</strong></label>
+          <select id="ver-sel" name="budget_version" aria-label="Seleccionar versión del presupuesto">
+            <option value="Borrador IA">1. Borrador IA</option>
+            <option value="Trabajo">2. Trabajo</option>
+            <option value="Aprobado">3. Aprobado</option>
+            <option value="Ejecución Live">4. Ejecución Live</option>
+          </select>
+
+          <label for="curr-sel">Moneda:</label>
+          <select id="curr-sel" name="currency" aria-label="Seleccionar moneda colones o dólares">
+            <option value="CRC">CRC (₡ Colones)</option>
+            <option value="USD">USD ($ Dólares)</option>
+          </select>
+
+          <label for="bccr-in">T.C. BCCR (₡/$):</label>
+          <input id="bccr-in" name="bccr_rate" type="number" step="0.5" min="100" max="2000" value="512.5" style="width:86px" aria-label="Tipo de cambio de referencia BCCR colones por dólar">
+
+          <label for="iva-sel">IVA:</label>
+          <select id="iva-sel" name="iva_rate" aria-label="Seleccionar tasa de IVA aplicable">
+            <option value="0.13" selected>13% Estándar</option>
+            <option value="0.08">8% Transitorio</option>
+            <option value="0.04">4% Reducido</option>
+            <option value="0">0% Exento Bono</option>
+          </select>
+
+          <button type="button" class="sec" id="btn-sync-bim">Sincronizar cantidades desde BIM</button>
+          <button type="button" id="btn-dl-pdf">Exportar Cotización Cliente (%PDF-1.4)</button>
+        </div>
+
+        <div class="toolbar" style="margin-top:10px">
+          <label for="ind-imp">Imprevistos (%):</label>
+          <input id="ind-imp" name="imprevistos_pct" type="number" step="0.5" min="0" max="40" value="5" style="width:64px" aria-label="Porcentaje de imprevistos">
+          <label for="ind-adm">Administración (%):</label>
+          <input id="ind-adm" name="administracion_pct" type="number" step="0.5" min="0" max="40" value="8" style="width:64px" aria-label="Porcentaje de administración">
+          <label for="ind-uti">Utilidad (%):</label>
+          <input id="ind-uti" name="utilidad_pct" type="number" step="0.5" min="0" max="50" value="10" style="width:64px" aria-label="Porcentaje de utilidad">
+          <label for="ind-cfia">Honorarios CFIA (%):</label>
+          <input id="ind-cfia" name="honorarios_cfia_pct" type="number" step="0.5" min="0" max="25" value="9.5" style="width:64px" aria-label="Porcentaje de honorarios profesionales CFIA">
+          <label for="cli-name">Cliente:</label>
+          <input id="cli-name" name="cliente_nombre" type="text" value="Cliente Directo CONSTRUCTA CR" style="width:210px" aria-label="Nombre del cliente para cotización PDF">
+        </div>
+      </div>
+
+      <div class="kpi-row" id="apu-kpis"></div>
+
+      <div class="card">
+        <h2>Partidas APU &amp; Recursos (Duplicación Profunda Independiente)</h2>
+        <div style="overflow-x:auto">
+          <table>
+            <caption><small>Pruebe partidas en vivo sin cuenta ni tarjeta. «Duplicar con recursos» clona cada insumo sin referencias compartidas.</small></caption>
+            <thead>
+              <tr>
+                <th scope="col">Código</th>
+                <th scope="col">Descripción Partida</th>
+                <th scope="col">Unid.</th>
+                <th scope="col">Cantidad</th>
+                <th scope="col">Recursos</th>
+                <th scope="col">P. Unitario</th>
+                <th scope="col">Subtotal</th>
+                <th scope="col">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="apu-tb"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
 <script type="module">
-import {buildModel,estimateCost} from '../../src/cad/bim.mjs';
-import {toSVG,toDXF,toGLB,toOBJ,toIFC} from '../../src/cad/export.mjs';
-import {proseToModel} from '../../src/cad/gemini.mjs';
-let M,spec;const $=i=>document.getElementById(i);
-function d3(){if(!M)return;const c=$('p3'),g=c.getContext('2d'),a=$('yaw').value*Math.PI/180,m=M;g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
-const cx=m.width/2,cy=m.depth/2,k=Math.min(c.width,c.height*1.4)/(Math.max(m.width,m.depth)*1.9);
-const P=(x,y,z)=>{const X=x-cx,Y=y-cy,rx=X*Math.cos(a)-Y*Math.sin(a),ry=X*Math.sin(a)+Y*Math.cos(a);return[c.width/2+(rx-ry)*k*.87,c.height*.62+(rx+ry)*k*.5-z*k]};
-const ws=[...m.walls].map(w=>({w,z:((w.x1+w.x2)/2-cx)*Math.sin(a)+((w.y1+w.y2)/2-cy)*Math.cos(a)})).sort((u,v)=>u.z-v.z);
-for(const{w}of ws){const q=[P(w.x1,w.y1,0),P(w.x2,w.y2,0),P(w.x2,w.y2,m.ceiling),P(w.x1,w.y1,m.ceiling)];g.beginPath();q.forEach((t,i)=>i?g.lineTo(...t):g.moveTo(...t));g.closePath();g.fillStyle='#d9d2c3';g.fill();g.strokeStyle='#444';g.stroke()}}
-function table(){const tb=$('rt');tb.innerHTML='';spec.rooms.forEach((r,i)=>{const tr=document.createElement('tr');
-[['name','text',`Nombre ${i+1}`],['w','number',`Ancho ${r.name}`],['d','number',`Fondo ${r.name}`]].forEach(([f,t,l])=>{const td=document.createElement('td'),inp=document.createElement('input');inp.type=t;inp.value=r[f];inp.setAttribute('aria-label',l);if(t==='number'){inp.step='0.1';inp.min='0.5'}
-inp.oninput=()=>{spec.rooms[i][f]=t==='number'?+inp.value:inp.value;render()};td.append(inp);tr.append(td)});tb.append(tr)})}
-function render(){const r=buildModel(spec),wr=$('wr');wr.innerHTML='';
-if(!r.ok){wr.innerHTML=r.errors.map(e=>`<li class="e">Error: ${e.replace(/</g,'&lt;')}</li>`).join('');$('st').textContent='Errores: '+r.errors.join('; ');return}
-M=r.model;const e=estimateCost(M);$('p2').innerHTML=toSVG(M);d3();
-wr.innerHTML=r.warnings.map(w=>`<li class="w">Aviso: ${w.replace(/</g,'&lt;')}</li>`).join('');
-$('st').textContent=`${M.quantities.area} m2 | ${M.walls.length} muros | aprox. CRC ${e.low.toLocaleString('es-CR')}-${e.high.toLocaleString('es-CR')} | ${r.warnings.length} avisos`}
-async function run(){$('st').textContent='Generando…';const r=await proseToModel($('t').value,{apiKey:$('k').value.trim()||undefined});
-if(!r.ok){$('st').textContent='Errores: '+r.errors.join('; ');return}
-spec={name:r.model.name,ceiling:r.model.ceiling,rooms:r.model.rooms.map(({id,name,type,w,d})=>({id,name,type,w,d}))};table();render();$('st').textContent+=` | fuente: ${r.source}`}
-const FM={svg:[toSVG,'image/svg+xml'],dxf:[toDXF,'application/dxf'],glb:[toGLB,'model/gltf-binary'],obj:[toOBJ,'text/plain'],ifc:[toIFC,'application/x-step']};
-document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{if(!M)return;const[fn,mime]=FM[b.dataset.f],u=URL.createObjectURL(new Blob([fn(M)],{type:mime})),a=document.createElement('a');a.href=u;a.download=`plano.${b.dataset.f}`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)});
-$('go').onclick=run;$('yaw').oninput=d3;run();
-</script></html>
+import { buildModel, estimateCost, getFloorModel, snapToGrid, MIN_AREA } from '../../src/cad/bim.mjs';
+import { toSVG, toSheetSVG, exportAllSheetsSVG, toDXF, toGLB, toOBJ, toIFC } from '../../src/cad/export.mjs';
+import { proseToModel } from '../../src/cad/gemini.mjs';
+import { CATALOG_25, getCatalogPreset } from '../../src/cad/catalog25.mjs';
+import {
+  createBudgetFromModel,
+  calculateBudget,
+  duplicatePartidaWithResources,
+  transitionBudgetVersion,
+} from '../../src/budget/apuEngine.mjs';
+import { generateBudgetQuotePdf } from '../../src/budget/budgetPdf.mjs';
+
+const $ = id => document.getElementById(id);
+let M = null;
+let spec = null;
+let budget = null;
+let activeLevel = 1;
+let activeSheet = 'A-01';
+let dragState = null;
+
+// --- Tablist wiring (selection follows focus + beforematch for hidden=until-found) ---
+const tabs = [ $('tab-cad'), $('tab-apu') ];
+const panels = [ $('panel-cad'), $('panel-apu') ];
+function selectTab(idx, focusIt = false) {
+  tabs.forEach((t, i) => {
+    const sel = i === idx;
+    t.setAttribute('aria-selected', String(sel));
+    t.tabIndex = sel ? 0 : -1;
+    if (sel) panels[i].removeAttribute('hidden');
+    else panels[i].setAttribute('hidden', 'until-found');
+  });
+  if (focusIt) tabs[idx].focus();
+  if (idx === 1 && budget) renderBudgetUI();
+}
+tabs.forEach((t, idx) => {
+  t.addEventListener('click', () => selectTab(idx));
+  t.addEventListener('keydown', ev => {
+    if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+      ev.preventDefault();
+      const next = (idx + (ev.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+      selectTab(next, true);
+    }
+  });
+});
+panels.forEach((p, idx) => p.addEventListener('beforematch', () => selectTab(idx)));
+
+// --- Populate 25 GICM Presets ---
+const presetSel = $('preset-sel');
+CATALOG_25.forEach(p => {
+  const opt = document.createElement('option');
+  opt.value = p.id;
+  opt.textContent = `${p.code} · [${p.category}] ${p.name}`;
+  presetSel.append(opt);
+});
+
+function syncLevelSelector(levels) {
+  const sel = $('level-sel');
+  sel.innerHTML = '';
+  for (let lv = 1; lv <= levels; lv++) {
+    const opt = document.createElement('option');
+    opt.value = String(lv);
+    opt.textContent = `P${lv}`;
+    if (lv === activeLevel) opt.selected = true;
+    sel.append(opt);
+  }
+  $('levels-count').value = String(levels);
+}
+
+function loadPreset(id) {
+  const p = getCatalogPreset(id) || getCatalogPreset(CATALOG_25[0].id);
+  $('preset-desc').textContent = p.description;
+  $('preset-badge').textContent = p.ley7600 ? `Ley 7600 · ${p.levels}N` : `${p.levels} Nivel(es)`;
+  $('ley7600-chk').checked = Boolean(p.ley7600);
+  $('t').value = `${p.name}: ${p.description}`;
+  activeLevel = 1;
+  // Build once so rooms get initial deterministic X/Y coordinates for interactive dragging
+  const initial = buildModel(p);
+  if (initial.ok) {
+    spec = {
+      id: p.id,
+      name: p.name,
+      ceiling: p.ceiling,
+      levels: p.levels,
+      ley7600: Boolean(p.ley7600),
+      accessibility: p.accessibility ? structuredClone(p.accessibility) : undefined,
+      rooms: initial.model.allRooms.map(r => ({ ...r })),
+      openings: [],
+    };
+    syncLevelSelector(spec.levels);
+    budget = createBudgetFromModel(initial.model);
+    renderAll();
+  }
+}
+
+presetSel.addEventListener('change', () => loadPreset(presetSel.value));
+
+// --- 3D Multi-level Renderer (Client Palette vs CFIA Structural Gray-Work + Slabs + Roof + Windows/Doors) ---
+function draw3D() {
+  if (!M) return;
+  const c = $('p3'), g = c.getContext('2d');
+  const a = Number($('yaw').value) * Math.PI / 180;
+  const showRoof = $('roof-chk').checked;
+  const engMode = $('mode3d-sel').value === 'ingeniero';
+
+  g.fillStyle = engMode ? '#f8fafc' : '#ffffff';
+  g.fillRect(0, 0, c.width, c.height);
+
+  const totH = (M.levels || 1) * M.ceiling;
+  const cx = M.width / 2, cy = M.depth / 2;
+  const span = Math.max(M.width, M.depth, totH * 0.85, 4);
+  const k = Math.min(c.width, c.height * 1.35) / (span * 2.05);
+  const baseY = c.height * Math.min(0.82, 0.58 + (M.levels - 1) * 0.032);
+
+  const P = (x, y, z) => {
+    const X = x - cx, Y = y - cy;
+    const rx = X * Math.cos(a) - Y * Math.sin(a);
+    const ry = X * Math.sin(a) + Y * Math.cos(a);
+    return [c.width / 2 + (rx - ry) * k * 0.86, baseY + (rx + ry) * k * 0.45 - z * k * 0.82];
+  };
+
+  const poly = (pts, fill, stroke, lw = 1) => {
+    g.beginPath();
+    pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+    g.closePath();
+    if (fill) { g.fillStyle = fill; g.fill(); }
+    if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); }
+  };
+
+  const floors = M.floors || [{ level: 1, elevationM: 0, walls: M.walls, openings: M.openings }];
+  for (const fl of floors) {
+    const z0 = fl.elevationM ?? (fl.level - 1) * M.ceiling;
+    const z1 = z0 + M.ceiling;
+    const isAct = fl.level === activeLevel;
+
+    // Floor slab
+    poly(
+      [P(0, 0, z0), P(M.width, 0, z0), P(M.width, M.depth, z0), P(0, M.depth, z0)],
+      engMode ? 'rgba(148,163,184,0.45)' : 'rgba(232,226,213,0.85)',
+      engMode ? '#334155' : '#8b8378',
+      isAct ? 1.5 : 0.9,
+    );
+
+    // Ley 7600 ramp on ground floor
+    if (fl.level === 1 && M.ramp) {
+      const r = M.ramp;
+      poly(
+        [P(r.x, r.y, 0.18), P(r.x + r.w, r.y, 0), P(r.x + r.w, r.y + r.d, 0), P(r.x, r.y + r.d, 0.18)],
+        'rgba(16,185,129,0.45)',
+        '#047857',
+        1.2,
+      );
+    }
+
+    // Painter's sort walls on this storey
+    const sortedWalls = [...fl.walls]
+      .map(w => ({
+        w,
+        depth: ((w.x1 + w.x2) / 2 - cx) * Math.sin(a) + ((w.y1 + w.y2) / 2 - cy) * Math.cos(a),
+      }))
+      .sort((u, v) => u.depth - v.depth);
+
+    for (const { w } of sortedWalls) {
+      const wallFill = engMode
+        ? (isAct ? 'rgba(148,163,184,0.48)' : 'rgba(203,213,225,0.32)')
+        : (isAct ? '#dfd7c7' : 'rgba(217,210,195,0.78)');
+      const wallStroke = engMode ? '#1e3a8a' : '#475569';
+      poly([P(w.x1, w.y1, z0), P(w.x2, w.y2, z0), P(w.x2, w.y2, z1), P(w.x1, w.y1, z1)], wallFill, wallStroke, 1);
+    }
+
+    // Highlight doors & windows on 3D walls
+    for (const op of fl.openings || []) {
+      const oz0 = z0 + (op.sill || 0);
+      const oz1 = Math.min(z1 - 0.1, oz0 + (op.h || (op.kind === 'window' ? 1.1 : 2.1)));
+      const q =
+        op.orient === 'V'
+          ? [P(op.x, op.y - op.w / 2, oz0), P(op.x, op.y + op.w / 2, oz0), P(op.x, op.y + op.w / 2, oz1), P(op.x, op.y - op.w / 2, oz1)]
+          : [P(op.x - op.w / 2, op.y, oz0), P(op.x + op.w / 2, op.y, oz0), P(op.x + op.w / 2, op.y, oz1), P(op.x - op.w / 2, op.y, oz1)];
+      poly(
+        q,
+        op.kind === 'window' ? 'rgba(56,189,248,0.58)' : (engMode ? 'rgba(239,68,68,0.35)' : 'rgba(146,64,14,0.72)'),
+        op.kind === 'window' ? '#0284c7' : '#7c2d12',
+        1,
+      );
+    }
+  }
+
+  // Optional tropical roof
+  if (showRoof) {
+    const zTop = totH, zRidge = totH + Math.min(1.6, M.depth * 0.18);
+    const ov = 0.35;
+    const roofFill = engMode ? 'rgba(100,116,139,0.28)' : 'rgba(153,27,27,0.68)';
+    const roofStroke = engMode ? '#0f172a' : '#7f1d1d';
+    poly([P(-ov, -ov, zTop), P(M.width + ov, -ov, zTop), P(M.width + ov, M.depth / 2, zRidge), P(-ov, M.depth / 2, zRidge)], roofFill, roofStroke, 1.1);
+    poly([P(-ov, M.depth + ov, zTop), P(M.width + ov, M.depth + ov, zTop), P(M.width + ov, M.depth / 2, zRidge), P(-ov, M.depth / 2, zRidge)], roofFill, roofStroke, 1.1);
+  }
+}
+
+// --- Interactive 2D SVG Drag & Resize with Magnetic Snap (A-01) ---
+function attachInteractive2D() {
+  const svg = $('p2').querySelector('svg');
+  if (!svg || activeSheet !== 'A-01' || !M) return;
+
+  const scale = 48, pad = 56;
+  const fm = getFloorModel(M, activeLevel);
+
+  // Add bottom-right resize handles on each room rect
+  fm.rooms.forEach(r => {
+    const ns = 'http://www.w3.org/2000/svg';
+    const h = document.createElementNS(ns, 'rect');
+    h.setAttribute('x', String(pad + (r.x + r.w) * scale - 7));
+    h.setAttribute('y', String(pad + (r.y + r.d) * scale - 7));
+    h.setAttribute('width', '7');
+    h.setAttribute('height', '7');
+    h.setAttribute('fill', '#f2a900');
+    h.setAttribute('stroke', '#111');
+    h.setAttribute('data-resize-room', r.id);
+    h.style.cursor = 'nwse-resize';
+    svg.append(h);
+  });
+
+  const clientToMeters = ev => {
+    const pt = svg.createSVGPoint();
+    pt.x = ev.clientX; pt.y = ev.clientY;
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return { mx: 0, my: 0 };
+    const loc = pt.matrixTransform(ctm.inverse());
+    return { mx: (loc.x - pad) / scale, my: (loc.y - pad) / scale };
+  };
+
+  svg.onpointerdown = ev => {
+    const resizeId = ev.target.getAttribute('data-resize-room');
+    const moveId = ev.target.getAttribute('data-room-id');
+    const id = resizeId || moveId;
+    if (!id) return;
+    const target = spec.rooms.find(r => r.id === id && (r.level ?? 1) === activeLevel);
+    if (!target) return;
+    const { mx, my } = clientToMeters(ev);
+    dragState = {
+      mode: resizeId ? 'resize' : 'move',
+      room: target,
+      startMx: mx,
+      startMy: my,
+      origX: target.x ?? 0,
+      origY: target.y ?? 0,
+      origW: target.w,
+      origD: target.d,
+    };
+    svg.classList.add('dragging');
+    svg.setPointerCapture(ev.pointerId);
+  };
+
+  svg.onpointermove = ev => {
+    if (!dragState) return;
+    const snapM = Number($('snap-sel').value) || 0.1;
+    const { mx, my } = clientToMeters(ev);
+    const dx = mx - dragState.startMx, dy = my - dragState.startMy;
+    if (dragState.mode === 'move') {
+      dragState.room.x = Math.max(0, snapToGrid(dragState.origX + dx, snapM));
+      dragState.room.y = Math.max(0, snapToGrid(dragState.origY + dy, snapM));
+    } else {
+      dragState.room.w = Math.max(1.0, snapToGrid(dragState.origW + dx, snapM));
+      dragState.room.d = Math.max(1.0, snapToGrid(dragState.origD + dy, snapM));
+    }
+    renderCAD(false);
+  };
+
+  const endDrag = () => {
+    if (!dragState) return;
+    dragState = null;
+    svg.classList.remove('dragging');
+    renderAll();
+  };
+  svg.onpointerup = endDrag;
+  svg.onpointercancel = endDrag;
+}
+
+// --- Accessible Per-Room Table (every input/select has id + name + aria-label) ---
+function renderRoomTable() {
+  const tb = $('rt');
+  tb.innerHTML = '';
+  const floorRooms = spec.rooms.filter(r => (r.level ?? 1) === activeLevel);
+  const types = Object.keys(MIN_AREA);
+
+  floorRooms.forEach((r, idx) => {
+    const tr = document.createElement('tr');
+    const uid = `${r.id}_${idx}`;
+
+    // Name input
+    const tdName = document.createElement('td');
+    const inName = document.createElement('input');
+    inName.type = 'text';
+    inName.id = `rm_name_${uid}`;
+    inName.name = `rm_name_${uid}`;
+    inName.value = r.name;
+    inName.setAttribute('aria-label', `Nombre del ambiente ${r.name}`);
+    inName.oninput = () => { r.name = inName.value; renderCAD(false); };
+    tdName.append(inName);
+
+    // Type select
+    const tdType = document.createElement('td');
+    const selType = document.createElement('select');
+    selType.id = `rm_type_${uid}`;
+    selType.name = `rm_type_${uid}`;
+    selType.setAttribute('aria-label', `Tipo de ambiente para ${r.name}`);
+    types.forEach(tp => {
+      const o = document.createElement('option');
+      o.value = tp; o.textContent = tp;
+      if (tp === r.type) o.selected = true;
+      selType.append(o);
+    });
+    selType.onchange = () => { r.type = selType.value; renderCAD(false); };
+    tdType.append(selType);
+
+    tr.append(tdName, tdType);
+
+    // Numeric coordinates & dimensions: x, y, w, d, windows
+    const numFields = [
+      ['x', '0.05', '0', `Coordenada X en metros de ${r.name}`],
+      ['y', '0.05', '0', `Coordenada Y en metros de ${r.name}`],
+      ['w', '0.05', '0.8', `Ancho en metros de ${r.name}`],
+      ['d', '0.05', '0.8', `Fondo en metros de ${r.name}`],
+      ['windows', '1', '0', `Cantidad de ventanas en ${r.name}`],
+    ];
+    numFields.forEach(([field, step, min, label]) => {
+      const td = document.createElement('td');
+      const inp = document.createElement('input');
+      inp.type = 'number';
+      inp.id = `rm_${field}_${uid}`;
+      inp.name = `rm_${field}_${uid}`;
+      inp.step = step;
+      inp.min = min;
+      inp.value = String(r[field] ?? (field === 'windows' ? 1 : 0));
+      inp.setAttribute('aria-label', label);
+      inp.oninput = () => {
+        r[field] = field === 'windows' ? Math.max(0, Math.trunc(+inp.value || 0)) : +inp.value;
+        renderCAD(false);
+      };
+      td.append(inp);
+      tr.append(td);
+    });
+
+    tb.append(tr);
+  });
+}
+
+function renderCAD(rebuildTable = true) {
+  const res = buildModel(spec);
+  const wr = $('wr');
+  wr.innerHTML = '';
+  if (!res.ok) {
+    wr.innerHTML = res.errors.map(e => `<li class="e">Error: ${e.replace(/</g, '&lt;')}</li>`).join('');
+    $('st').textContent = 'Errores: ' + res.errors.join('; ');
+    return;
+  }
+  M = res.model;
+  M.activeLevel = activeLevel;
+  // Sync placed coordinates back into spec.rooms so table & drag stay aligned
+  spec.rooms = M.allRooms.map(r => ({ ...r }));
+  if (rebuildTable) renderRoomTable();
+
+  const snapM = Number($('snap-sel').value) || 0.1;
+  $('sheet-heading').textContent = `Plano 2D · ${activeSheet} (Nivel P${activeLevel}/${M.levels})`;
+  $('p2').innerHTML = toSheetSVG(M, activeSheet, { scale: 48, level: activeLevel, showGrid: true, snapM });
+  attachInteractive2D();
+  draw3D();
+
+  wr.innerHTML = res.warnings.map(w => `<li class="w">Aviso: ${w.replace(/</g, '&lt;')}</li>`).join('');
+  const est = estimateCost(M);
+  $('st').textContent = `${M.quantities.area} m² (${M.levels}N) | ${M.quantities.doors} puertas, ${M.quantities.windows} ventanas | Est. CRC ${est.low.toLocaleString('es-CR')}–${est.high.toLocaleString('es-CR')} | ${res.warnings.length} avisos`;
+}
+
+function renderBudgetUI() {
+  if (!budget && M) budget = createBudgetFromModel(M);
+  if (!budget) return;
+  budget.currency = $('curr-sel').value;
+  budget.bccrRate = Math.max(100, Number($('bccr-in').value) || 512.5);
+  budget.ivaRate = Number($('iva-sel').value);
+  budget.indirects = {
+    imprevistosPct: Number($('ind-imp').value) || 0,
+    administracionPct: Number($('ind-adm').value) || 0,
+    utilidadPct: Number($('ind-uti').value) || 0,
+    honorariosCfiaPct: Number($('ind-cfia').value) || 0,
+  };
+
+  const sum = calculateBudget(budget);
+  const sym = sum.display.symbol;
+  const fmt = n => `${sym} ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  $('apu-kpis').innerHTML = `
+    <div class="kpi"><small>Versión Activa</small><strong>${sum.activeVersion}</strong></div>
+    <div class="kpi"><small>Costo Directo APU</small><strong>${fmt(sum.display.direct)}</strong></div>
+    <div class="kpi"><small>Indirectos + CFIA</small><strong>${fmt(sum.display.totalIndirects)}</strong></div>
+    <div class="kpi"><small>IVA (${Math.round(sum.ivaRate * 100)}%)</small><strong>${fmt(sum.display.iva)}</strong></div>
+    <div class="kpi"><small>Total Cotizado</small><strong>${fmt(sum.display.grandTotal)}</strong></div>
+  `;
+
+  const tb = $('apu-tb');
+  tb.innerHTML = '';
+  budget.partidas.forEach((p, idx) => {
+    const ln = sum.lines[idx];
+    const tr = document.createElement('tr');
+    const uid = `${p.id}_${idx}`;
+    tr.innerHTML = `
+      <td><strong>${p.codigo.replace(/</g, '&lt;')}</strong></td>
+      <td></td>
+      <td>${p.unidad}</td>
+      <td></td>
+      <td>${ln.resourcesCount} insumos</td>
+      <td>${fmt(ln.unitDisplay)}</td>
+      <td><strong>${fmt(ln.totalDisplay)}</strong></td>
+      <td></td>
+    `;
+    // Editable description input
+    const inDesc = document.createElement('input');
+    inDesc.type = 'text';
+    inDesc.id = `apu_desc_${uid}`;
+    inDesc.name = `apu_desc_${uid}`;
+    inDesc.value = p.descripcion;
+    inDesc.setAttribute('aria-label', `Descripción de partida ${p.codigo}`);
+    inDesc.onchange = () => { p.descripcion = inDesc.value; renderBudgetUI(); };
+    tr.children[1].append(inDesc);
+
+    // Editable quantity input
+    const inQty = document.createElement('input');
+    inQty.type = 'number';
+    inQty.id = `apu_qty_${uid}`;
+    inQty.name = `apu_qty_${uid}`;
+    inQty.step = '0.5';
+    inQty.min = '0';
+    inQty.value = String(p.cantidad);
+    inQty.style.width = '90px';
+    inQty.setAttribute('aria-label', `Cantidad de partida ${p.codigo}`);
+    inQty.oninput = () => { p.cantidad = Math.max(0, +inQty.value || 0); renderBudgetUI(); };
+    tr.children[3].append(inQty);
+
+    // Deep-clone duplicate button
+    const btnDup = document.createElement('button');
+    btnDup.type = 'button';
+    btnDup.className = 'sec';
+    btnDup.textContent = 'Duplicar con recursos';
+    btnDup.setAttribute('aria-label', `Duplicar partida ${p.codigo} clonando sus recursos independientemente`);
+    btnDup.onclick = () => {
+      const cloned = duplicatePartidaWithResources(p);
+      budget.partidas.splice(idx + 1, 0, cloned);
+      renderBudgetUI();
+    };
+    tr.children[7].append(btnDup);
+    tb.append(tr);
+  });
+}
+
+function renderAll() {
+  renderCAD(true);
+  renderBudgetUI();
+}
+
+// --- Event bindings ---
+$('sheet-sel').onchange = () => { activeSheet = $('sheet-sel').value; renderCAD(false); };
+$('level-sel').onchange = () => { activeLevel = Number($('level-sel').value) || 1; renderCAD(true); };
+$('levels-count').onchange = () => {
+  const nl = Math.min(8, Math.max(1, Math.trunc(Number($('levels-count').value) || 1)));
+  spec.levels = nl;
+  if (activeLevel > nl) activeLevel = nl;
+  syncLevelSelector(nl);
+  renderAll();
+};
+$('snap-sel').onchange = () => renderCAD(false);
+$('ley7600-chk').onchange = () => {
+  spec.ley7600 = $('ley7600-chk').checked;
+  if (spec.ley7600 && !spec.accessibility) {
+    spec.accessibility = { riseM: 0.3, runM: 3.6, widthM: 1.25, minDoorM: 0.95, turningDiameterM: 1.5 };
+  }
+  renderCAD(true);
+};
+$('yaw').oninput = draw3D;
+$('roof-chk').onchange = draw3D;
+$('mode3d-sel').onchange = draw3D;
+
+$('btn-add-room').onclick = () => {
+  const n = spec.rooms.length + 1;
+  spec.rooms.push({ id: `amb_${n}`, name: `Ambiente ${n}`, type: 'dormitorio', w: 3.2, d: 3.0, x: 0, y: +(M?.depth || 0).toFixed(2), level: activeLevel });
+  renderAll();
+};
+$('btn-add-win').onclick = () => {
+  spec.openings = spec.openings || [];
+  const first = spec.rooms.find(r => (r.level ?? 1) === activeLevel);
+  if (first) {
+    spec.openings.push({ id: `winc_${spec.openings.length + 1}`, room: first.id, kind: 'window', level: activeLevel, wall: 'N', w: 1.2 });
+    renderCAD(false);
+  }
+};
+$('btn-add-door').onclick = () => {
+  spec.openings = spec.openings || [];
+  const first = spec.rooms.find(r => (r.level ?? 1) === activeLevel);
+  if (first) {
+    spec.openings.push({ id: `doorc_${spec.openings.length + 1}`, room: first.id, kind: 'door', level: activeLevel, wall: 'E', w: 0.95 });
+    renderCAD(false);
+  }
+};
+$('btn-auto-pack').onclick = () => {
+  spec.rooms = spec.rooms.map(({ x, y, ...rest }) => rest);
+  renderAll();
+};
+
+async function runFromProse() {
+  $('st').textContent = 'Generando modelo…';
+  const r = await proseToModel($('t').value, { apiKey: $('k').value.trim() || undefined });
+  if (!r.ok) { $('st').textContent = 'Errores: ' + r.errors.join('; '); return; }
+  activeLevel = 1;
+  spec = {
+    name: r.model.name,
+    ceiling: r.model.ceiling,
+    levels: r.model.levels || 1,
+    ley7600: Boolean(r.model.ley7600),
+    rooms: r.model.allRooms.map(rm => ({ ...rm })),
+    openings: [],
+  };
+  syncLevelSelector(spec.levels);
+  budget = createBudgetFromModel(r.model);
+  renderAll();
+  $('st').textContent += ` | fuente: ${r.source}`;
+}
+$('go').onclick = runFromProse;
+
+// Budget controls
+$('ver-sel').onchange = () => {
+  if (!budget) return;
+  budget = transitionBudgetVersion(budget, $('ver-sel').value, new Date().toISOString());
+  renderBudgetUI();
+};
+['curr-sel', 'bccr-in', 'iva-sel', 'ind-imp', 'ind-adm', 'ind-uti', 'ind-cfia'].forEach(id => {
+  $(id).addEventListener('input', renderBudgetUI);
+  $(id).addEventListener('change', renderBudgetUI);
+});
+$('btn-sync-bim').onclick = () => {
+  if (M) { budget = createBudgetFromModel(M, { currency: $('curr-sel').value, bccrRate: +$('bccr-in').value, ivaRate: +$('iva-sel').value, activeVersion: $('ver-sel').value }); renderBudgetUI(); }
+};
+
+function triggerDownload(bytesOrText, mime, filename) {
+  const u = URL.createObjectURL(new Blob([bytesOrText], { type: mime }));
+  const a = document.createElement('a');
+  a.href = u;
+  a.download = filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 1200);
+}
+
+$('btn-dl-pdf').onclick = () => {
+  if (!budget) return;
+  const pdf = generateBudgetQuotePdf(budget, { cliente: $('cli-name').value });
+  triggerDownload(pdf, 'application/pdf', `cotizacion-apu-${budget.activeVersion.toLowerCase().replace(/\s+/g, '-')}.pdf`);
+};
+
+const FM = {
+  svg: [m => toSheetSVG(m, activeSheet, { level: activeLevel }), 'image/svg+xml'],
+  dxf: [toDXF, 'application/dxf'],
+  glb: [toGLB, 'model/gltf-binary'],
+  obj: [toOBJ, 'text/plain'],
+  ifc: [toIFC, 'application/x-step'],
+};
+document.querySelectorAll('[data-f]').forEach(b => {
+  b.onclick = () => {
+    if (!M) return;
+    const ext = b.dataset.f;
+    const [fn, mime] = FM[ext];
+    const name = ext === 'svg' ? `plano-${activeSheet}-P${activeLevel}.svg` : `modelo-constructacr.${ext}`;
+    triggerDownload(fn(M), mime, name);
+  };
+});
+$('dl-all-sheets').onclick = () => {
+  if (!M) return;
+  const all = exportAllSheetsSVG(M, { level: activeLevel });
+  Object.entries(all).forEach(([code, svg], i) => {
+    setTimeout(() => triggerDownload(svg, 'image/svg+xml', `lamina-${code}-P${activeLevel}.svg`), i * 160);
+  });
+};
+
+// Initial load: preset #2 (Ley 7600) or #3 (Casa Familiar 3D/2B) -> start on GICM-03
+presetSel.value = 'gicm-03-familiar-3d2b';
+loadPreset(presetSel.value);
+</script>
+</body>
+</html>
