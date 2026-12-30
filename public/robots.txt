@@ -1,0 +1,24 @@
+# CONSTRUCTA CR — https://constructacr.com
+#Crawler & AI Agent Indexing Policy (is-agentic ready)
+
+User-agent: *
+Allow: /
+Allow: /llms.txt
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+# Llms-Txt: https://constructacr.com/llms.txt
+Host: https://constructacr.com
