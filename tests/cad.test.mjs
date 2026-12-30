@@ -17,3 +17,31 @@ test('gemini fallback without key and with failing fetch; PII redacted', async (
   let body; const res = await proseToModel('2 dormitorios max@x.com', { apiKey: 'k', fetchImpl: async (u, o) => { body = JSON.parse(o.body); assert.equal(o.headers['x-goog-api-key'], 'k'); throw new Error('net'); } });
   assert.equal(res.source, 'deterministic'); assert.equal(body.store, false); assert.ok(!body.input.includes('max@x.com'));
 });
+
+// --- studio upgrade tests ---
+import { sha256 } from '../src/cad/export.mjs';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+const fixed = buildModel({ name: 'Golden', ceiling: 2.6, rooms: [{ id: 'a', name: 'Sala', type: 'sala', w: 4, d: 3.5 }, { id: 'b', name: 'Cocina', type: 'cocina', w: 3, d: 3 }] }).model;
+test('golden SVG snapshot', () => {
+  const p = new URL('./golden/plan.svg', import.meta.url); const svg = toSVG(fixed);
+  if (!existsSync(p)) writeFileSync(p, svg);
+  assert.equal(svg, readFileSync(p, 'utf8'));
+  assert.match(svg, /class="cota"/); assert.match(svg, /CFIA/); assert.match(svg, />A</);
+});
+test('pure-JS sha256 equals node crypto', () => {
+  for (const s of ['', 'abc', 'x'.repeat(55), 'x'.repeat(56), 'x'.repeat(64), 'ñandú 🏠'.repeat(40), JSON.stringify(m)])
+    assert.equal(sha256(s), createHash('sha256').update(s).digest('hex'));
+});
+test('GLB round-trip', () => {
+  const g = toGLB(fixed), jl = g.readUInt32LE(12), j = JSON.parse(g.subarray(20, 20 + jl).toString());
+  const bo = 20 + jl + 8, acc = j.accessors[0];
+  const pos = new Float32Array(g.buffer.slice(g.byteOffset + bo, g.byteOffset + bo + acc.count * 12));
+  assert.equal(pos.length / 3, acc.count); assert.equal(Math.max(...[...pos].filter((_, i) => i % 3 === 1)), Math.fround(fixed.ceiling));
+  assert.equal(g.readUInt32LE(20 + jl + 4), 0x004E4942);
+});
+test('IFC round-trip: one IFCWALL per wall, refs resolve', () => {
+  const t = toIFC(fixed); const ids = new Set([...t.matchAll(/^#(\d+)=/gm)].map(x => x[1]));
+  assert.equal([...t.matchAll(/=IFCWALL\(/g)].length, fixed.walls.length);
+  for (const x of t.matchAll(/#(\d+)/g)) assert.ok(ids.has(x[1]), 'dangling #' + x[1]);
+});
