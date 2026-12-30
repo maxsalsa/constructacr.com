@@ -1,17 +1,56 @@
-import { createHash } from 'node:crypto';
+// Pure-JS SHA-256 (browser-safe; no node:crypto).
+const K = new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+export function sha256Bytes(input) {
+  const msg = typeof input === 'string' ? new TextEncoder().encode(input) : input;
+  const l = msg.length, padLen = ((l + 9 + 63) >> 6) << 6, b = new Uint8Array(padLen);
+  b.set(msg); b[l] = 0x80;
+  const dv = new DataView(b.buffer);
+  dv.setUint32(padLen - 8, Math.floor(l / 0x20000000)); dv.setUint32(padLen - 4, (l << 3) >>> 0);
+  const H = new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]), w = new Uint32Array(64);
+  const rr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < padLen; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4);
+    for (let i = 16; i < 64; i++) { const a = rr(w[i-15],7) ^ rr(w[i-15],18) ^ (w[i-15] >>> 3), c = rr(w[i-2],17) ^ rr(w[i-2],19) ^ (w[i-2] >>> 10); w[i] = (w[i-16] + a + w[i-7] + c) >>> 0; }
+    let [a, c, d, e, g, h, j, k] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (k + (rr(g,6) ^ rr(g,11) ^ rr(g,25)) + ((g & h) ^ (~g & j)) + K[i] + w[i]) >>> 0;
+      const t2 = ((rr(a,2) ^ rr(a,13) ^ rr(a,22)) + ((a & c) ^ (a & d) ^ (c & d))) >>> 0;
+      k = j; j = h; h = g; g = (e + t1) >>> 0; e = d; d = c; c = a; a = (t1 + t2) >>> 0;
+    }
+    [a, c, d, e, g, h, j, k].forEach((v, i) => { H[i] = (H[i] + v) >>> 0; });
+  }
+  const out = new Uint8Array(32), od = new DataView(out.buffer); H.forEach((v, i) => od.setUint32(i * 4, v)); return out;
+}
+export const sha256 = s => Array.from(sha256Bytes(s), x => x.toString(16).padStart(2, '0')).join('');
 const f = n => (+n).toFixed(3);
-export const seal = s => createHash('sha256').update(typeof s === 'string' ? s : JSON.stringify(s)).digest('hex');
+export const seal = s => sha256(typeof s === 'string' ? s : JSON.stringify(s));
 
-export function toSVG(m, scale = 50) {
-  const pad = 40, W = m.width * scale + pad * 2, H = m.depth * scale + pad * 2 + 60;
+export function toSVG(m, scale = 50, tb = {}) {
+  const pad = 56, W = m.width * scale + pad * 2, H = m.depth * scale + pad * 2 + 110;
   const X = x => pad + x * scale, Y = y => pad + y * scale;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const T = (x, y, sz, t, extra = '') => `<text x="${x}" y="${y}" font-size="${sz}" font-family="sans-serif" ${extra}>${esc(t)}</text>`;
   let o = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Plano ${esc(m.name)}"><rect width="100%" height="100%" fill="#fff"/>`;
-  for (const r of m.rooms) o += `<rect x="${X(r.x)}" y="${Y(r.y)}" width="${r.w * scale}" height="${r.d * scale}" fill="#f4f1ea"/><text x="${X(r.x + r.w / 2)}" y="${Y(r.y + r.d / 2)}" font-size="11" text-anchor="middle" font-family="sans-serif">${esc(r.name)}</text><text x="${X(r.x + r.w / 2)}" y="${Y(r.y + r.d / 2) + 13}" font-size="9" text-anchor="middle" fill="#555" font-family="sans-serif">${(r.w * r.d).toFixed(1)} m2</text>`;
+  for (const r of m.rooms) o += `<rect x="${X(r.x)}" y="${Y(r.y)}" width="${r.w * scale}" height="${r.d * scale}" fill="#f4f1ea"/>` + T(X(r.x + r.w / 2), Y(r.y + r.d / 2), 11, r.name, 'text-anchor="middle"') + T(X(r.x + r.w / 2), Y(r.y + r.d / 2) + 13, 9, `${(r.w * r.d).toFixed(1)} m2`, 'text-anchor="middle" fill="#555"');
   for (const w of m.walls) o += `<line x1="${X(w.x1)}" y1="${Y(w.y1)}" x2="${X(w.x2)}" y2="${Y(w.y2)}" stroke="#222" stroke-width="${w.t * scale * 0.6}" stroke-linecap="square"/>`;
   for (const d of m.openings) o += `<line x1="${X(d.x - d.w / 2)}" y1="${Y(d.y)}" x2="${X(d.x + d.w / 2)}" y2="${Y(d.y)}" stroke="#fff" stroke-width="5"/><path d="M${X(d.x - d.w / 2)} ${Y(d.y)} a${d.w * scale} ${d.w * scale} 0 0 1 ${d.w * scale} ${-d.w * scale}" fill="none" stroke="#a33" stroke-width="1"/>`;
-  const y0 = Y(m.depth) + 28;
-  o += `<text x="${pad}" y="${y0}" font-size="11" font-family="sans-serif">${esc(m.name)} | ${m.width} x ${m.depth} m | ${m.quantities.area} m2 | esc. 1:${Math.round(1000 / scale * 1)} | SELLO ${seal(m).slice(0, 12)}</text><text x="${pad}" y="${y0 + 14}" font-size="9" fill="#a33" font-family="sans-serif">Referencial: requiere firma de profesional (CFIA).</text></svg>`;
+  // cotas (dimension lines) with tick ends
+  const dimH = (x1, x2, y, label) => `<g class="cota" stroke="#06c" stroke-width="1"><line x1="${X(x1)}" y1="${y}" x2="${X(x2)}" y2="${y}"/><line x1="${X(x1)}" y1="${y - 4}" x2="${X(x1)}" y2="${y + 4}"/><line x1="${X(x2)}" y1="${y - 4}" x2="${X(x2)}" y2="${y + 4}"/></g>` + T((X(x1) + X(x2)) / 2, y - 3, 9, label, 'text-anchor="middle" fill="#06c"');
+  const dimV = (y1, y2, x, label) => `<g class="cota" stroke="#06c" stroke-width="1"><line x1="${x}" y1="${Y(y1)}" x2="${x}" y2="${Y(y2)}"/><line x1="${x - 4}" y1="${Y(y1)}" x2="${x + 4}" y2="${Y(y1)}"/><line x1="${x - 4}" y1="${Y(y2)}" x2="${x + 4}" y2="${Y(y2)}"/></g>` + T(x - 4, (Y(y1) + Y(y2)) / 2, 9, label, `text-anchor="middle" fill="#06c" transform="rotate(-90 ${x - 4} ${(Y(y1) + Y(y2)) / 2})"`);
+  const xs = [...new Set(m.rooms.flatMap(r => [r.x, +(r.x + r.w).toFixed(2)]))].sort((a, b) => a - b);
+  const ys = [...new Set(m.rooms.flatMap(r => [r.y, +(r.y + r.d).toFixed(2)]))].sort((a, b) => a - b);
+  for (let i = 0; i < xs.length - 1; i++) o += dimH(xs[i], xs[i + 1], pad - 26, `${(xs[i + 1] - xs[i]).toFixed(2)}`);
+  for (let i = 0; i < ys.length - 1; i++) o += dimV(ys[i], ys[i + 1], pad - 26, `${(ys[i + 1] - ys[i]).toFixed(2)}`);
+  o += dimH(0, m.width, Y(m.depth) + 22, `${m.width} m`) + dimV(0, m.depth, X(m.width) + 24, `${m.depth} m`);
+  // ejes: letters for x grid, numbers for y grid
+  xs.forEach((x, i) => { o += `<circle cx="${X(x)}" cy="${pad - 42}" r="8" fill="none" stroke="#555"/>` + T(X(x), pad - 39, 9, String.fromCharCode(65 + i % 26), 'text-anchor="middle"'); });
+  ys.forEach((y, i) => { o += `<circle cx="${pad - 44}" cy="${Y(y)}" r="8" fill="none" stroke="#555"/>` + T(pad - 44, Y(y) + 3, 9, String(i + 1), 'text-anchor="middle"'); });
+  // CFIA titleblock
+  const y0 = Y(m.depth) + 44, bw = W - pad * 2;
+  const rows = [['Proyecto', m.name], ['Superficie', `${m.quantities.area} m2 | ${m.width} x ${m.depth} m`], ['Escala', `1:${Math.round(1000 / scale)} (ref.)`], ['Profesional responsable', tb.profesional || '____________ (CFIA N.° ______)'], ['Fecha', tb.fecha || '____-__-__'], ['Sello', seal(m).slice(0, 12)]];
+  o += `<rect x="${pad}" y="${y0}" width="${bw}" height="52" fill="none" stroke="#222"/>`;
+  rows.forEach(([k, v], i) => { const cx = pad + (i % 3) * bw / 3, cy = y0 + Math.floor(i / 3) * 26; o += `<rect x="${cx}" y="${cy}" width="${bw / 3}" height="26" fill="none" stroke="#222" stroke-width=".5"/>` + T(cx + 4, cy + 10, 7, k, 'fill="#555"') + T(cx + 4, cy + 21, 9, v); });
+  o += T(pad, y0 + 66, 9, 'CFIA - Referencial: requiere firma de profesional responsable.', 'fill="#a33"') + '</svg>';
   return o;
 }
 
@@ -51,25 +90,25 @@ export function toOBJ(m) {
 }
 export function toGLB(m) {
   const { pos, idx } = mesh(m);
-  const pb = Buffer.from(new Float32Array(pos).buffer), ib = Buffer.from(new Uint32Array(idx).buffer);
-  const bin = Buffer.concat([pb, ib]);
+  const pb = new Uint8Array(new Float32Array(pos).buffer), ib = new Uint8Array(new Uint32Array(idx).buffer);
+  const bin = new Uint8Array(pb.length + ib.length); bin.set(pb); bin.set(ib, pb.length);
   const mn = [0, 1, 2].map(k => Math.min(...pos.filter((_, i) => i % 3 === k))), mx = [0, 1, 2].map(k => Math.max(...pos.filter((_, i) => i % 3 === k)));
   const json = { asset: { version: '2.0', generator: 'BDS constructacr cad' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name: m.name }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }], materials: [{ pbrMetallicRoughness: { baseColorFactor: [0.85, 0.82, 0.76, 1], metallicFactor: 0 } }],
     buffers: [{ byteLength: bin.length }], bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: pb.length, target: 34962 }, { buffer: 0, byteOffset: pb.length, byteLength: ib.length, target: 34963 }],
     accessors: [{ bufferView: 0, componentType: 5126, count: pos.length / 3, type: 'VEC3', min: mn, max: mx }, { bufferView: 1, componentType: 5125, count: idx.length, type: 'SCALAR' }] };
-  let jb = Buffer.from(JSON.stringify(json)); jb = Buffer.concat([jb, Buffer.alloc((4 - jb.length % 4) % 4, 0x20)]);
-  const bp = Buffer.concat([bin, Buffer.alloc((4 - bin.length % 4) % 4)]);
-  const total = 12 + 8 + jb.length + 8 + bp.length, h = Buffer.alloc(12);
-  h.writeUInt32LE(0x46546C67, 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(total, 8);
-  const c1 = Buffer.alloc(8); c1.writeUInt32LE(jb.length, 0); c1.writeUInt32LE(0x4E4F534A, 4);
-  const c2 = Buffer.alloc(8); c2.writeUInt32LE(bp.length, 0); c2.writeUInt32LE(0x004E4942, 4);
-  return Buffer.concat([h, c1, jb, c2, bp]);
+  const jr = new TextEncoder().encode(JSON.stringify(json)), jl = jr.length + (4 - jr.length % 4) % 4;
+  const bl = bin.length + (4 - bin.length % 4) % 4, total = 12 + 8 + jl + 8 + bl;
+  const out = new Uint8Array(total), dv = new DataView(out.buffer);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, total, true);
+  dv.setUint32(12, jl, true); dv.setUint32(16, 0x4E4F534A, true); out.fill(0x20, 20, 20 + jl); out.set(jr, 20);
+  dv.setUint32(20 + jl, bl, true); dv.setUint32(24 + jl, 0x004E4942, true); out.set(bin, 28 + jl);
+  return globalThis.Buffer ? globalThis.Buffer.from(out.buffer) : out;
 }
 
 const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
 export function ifcGuid(seed) { // deterministic 22-char IFC GUID
-  const h = createHash('sha256').update(seed).digest(); let n = 0n; for (let i = 0; i < 16; i++) n = (n << 8n) | BigInt(h[i]);
+  const h = sha256Bytes(String(seed)); let n = 0n; for (let i = 0; i < 16; i++) n = (n << 8n) | BigInt(h[i]);
   let s = ''; for (let i = 0; i < 22; i++) { s = B64[Number(n & 63n)] + s; n >>= 6n; } return s.length === 22 ? s : s.padStart(22, '0');
 }
 export function toIFC(m) {
