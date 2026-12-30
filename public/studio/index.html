@@ -1,0 +1,22 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Estudio de planos 2D/3D | CONSTRUCTA CR</title>
+<style>body{font:15px system-ui;margin:0;background:#0f1420;color:#e8ecf4}main{max-width:1100px;margin:auto;padding:16px}textarea{width:100%;min-height:70px;border-radius:8px;padding:10px;font:inherit}button{background:#f2a900;border:0;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer}button:focus-visible,textarea:focus-visible{outline:3px solid #fff}.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:12px}.c{background:#1a2132;border-radius:12px;padding:10px}canvas,svg{width:100%;background:#fff;border-radius:8px}small{color:#9aa7c0}</style>
+<main><h1>Estudio de planos 2D/3D</h1><p><small>Describa la vivienda; el motor valida y genera plano y volumen. Referencial: requiere firma de profesional (CFIA).</small></p>
+<label for="t">Descripcion</label><textarea id="t">Casa con 3 dormitorios, 2 banos, comedor y garaje</textarea>
+<p><button id="go">Generar</button> <label>Giro 3D <input id="yaw" type="range" min="0" max="360" value="35"></label> <span id="st" role="status"></span></p>
+<div class="g"><div class="c"><h2>2D</h2><div id="p2"></div></div><div class="c"><h2>3D</h2><canvas id="p3" width="600" height="420"></canvas></div></div></main>
+<script type="module">
+import {buildModel,estimateCost} from '../../src/cad/bim.mjs';
+import {parseProse} from '../../src/cad/gemini.mjs';
+let M;const $=i=>document.getElementById(i);
+function d2(m){const s=50,p=20;let o=`<svg viewBox="0 0 ${m.width*s+2*p} ${m.depth*s+2*p}" role="img" aria-label="Plano 2D"><rect width="100%" height="100%" fill="#fff"/>`;
+for(const r of m.rooms)o+=`<rect x="${p+r.x*s}" y="${p+r.y*s}" width="${r.w*s}" height="${r.d*s}" fill="#f4f1ea"/><text x="${p+(r.x+r.w/2)*s}" y="${p+(r.y+r.d/2)*s}" font-size="11" text-anchor="middle">${r.name}</text>`;
+for(const w of m.walls)o+=`<line x1="${p+w.x1*s}" y1="${p+w.y1*s}" x2="${p+w.x2*s}" y2="${p+w.y2*s}" stroke="#222" stroke-width="5"/>`;
+return o+'</svg>'}
+function d3(){const c=$('p3'),g=c.getContext('2d'),a=$('yaw').value*Math.PI/180,m=M;g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+const cx=m.width/2,cy=m.depth/2,k=Math.min(c.width,c.height*1.4)/(Math.max(m.width,m.depth)*1.9);
+const P=(x,y,z)=>{const X=x-cx,Y=y-cy,rx=X*Math.cos(a)-Y*Math.sin(a),ry=X*Math.sin(a)+Y*Math.cos(a);return[c.width/2+(rx-ry)*k*.87,c.height*.62+(rx+ry)*k*.5-z*k]};
+const ws=[...m.walls].map(w=>({w,z:Math.sin(a)*0+((w.x1+w.x2)/2-cx)*Math.sin(a)+((w.y1+w.y2)/2-cy)*Math.cos(a)})).sort((u,v)=>u.z-v.z);
+for(const{w}of ws){const q=[P(w.x1,w.y1,0),P(w.x2,w.y2,0),P(w.x2,w.y2,m.ceiling),P(w.x1,w.y1,m.ceiling)];g.beginPath();q.forEach((t,i)=>i?g.lineTo(...t):g.moveTo(...t));g.closePath();g.fillStyle='#d9d2c3';g.fill();g.strokeStyle='#444';g.stroke()}}
+function run(){const r=buildModel(parseProse($('t').value));if(!r.ok){$('st').textContent='Errores: '+r.errors.join('; ');return}M=r.model;const e=estimateCost(M);$('p2').innerHTML=d2(M);d3();$('st').textContent=`${M.quantities.area} m2 | ${M.walls.length} muros | aprox. CRC ${e.low.toLocaleString('es-CR')}-${e.high.toLocaleString('es-CR')} | ${r.warnings.length} avisos`}
+$('go').onclick=run;$('yaw').oninput=()=>M&&d3();run();
+</script></html>
