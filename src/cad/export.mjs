@@ -94,7 +94,7 @@ function renderStairSymbol(r, X, Y, scale) {
   return s;
 }
 
-function renderCotasAndAxes(fm, X, Y, pad) {
+function renderCotasAndAxes(fm, X, Y, pad, qdimMode = 'continua') {
   let o = '';
   const dimH = (x1, x2, y, label) =>
     `<g class="cota" stroke="#06c" stroke-width="1"><line x1="${X(x1)}" y1="${y}" x2="${X(x2)}" y2="${y}"/><line x1="${X(x1)}" y1="${y - 4}" x2="${X(x1)}" y2="${y + 4}"/><line x1="${X(x2)}" y1="${y - 4}" x2="${X(x2)}" y2="${y + 4}"/></g>` +
@@ -109,11 +109,31 @@ function renderCotasAndAxes(fm, X, Y, pad) {
   const filterStops = arr => arr.filter((v, idx, a) => idx === 0 || idx === a.length - 1 || v - a[idx - 1] >= 0.45);
   const xs = filterStops(rawXs), ys = filterStops(rawYs);
 
-  for (let i = 0; i < xs.length - 1; i++) {
-    if (xs[i + 1] - xs[i] >= 0.4) o += dimH(xs[i], xs[i + 1], pad - 24, `${(xs[i + 1] - xs[i]).toFixed(2)}`);
-  }
-  for (let i = 0; i < ys.length - 1; i++) {
-    if (ys[i + 1] - ys[i] >= 0.4) o += dimV(ys[i], ys[i + 1], pad - 24, `${(ys[i + 1] - ys[i]).toFixed(2)}`);
+  if (qdimMode === 'ordenada') {
+    xs.forEach(x => {
+      o += `<g class="cota" stroke="#06c" stroke-width="0.9"><line x1="${X(x)}" y1="${pad - 14}" x2="${X(x)}" y2="${pad - 28}"/></g>` +
+        T(X(x), pad - 30, 7.5, `+${x.toFixed(2)}`, 'text-anchor="middle" fill="#06c"');
+    });
+    ys.forEach(y => {
+      o += `<g class="cota" stroke="#06c" stroke-width="0.9"><line x1="${pad - 14}" y1="${Y(y)}" x2="${pad - 28}" y2="${Y(y)}"/></g>` +
+        T(pad - 30, Y(y) + 2.5, 7.5, `+${y.toFixed(2)}`, 'text-anchor="end" fill="#06c"');
+    });
+  } else if (qdimMode === 'base') {
+    for (let i = 1; i < xs.length; i++) {
+      const yOff = pad - 16 - Math.min(22, (i - 1) * 7);
+      o += dimH(0, xs[i], yOff, `${xs[i].toFixed(2)}`);
+    }
+    for (let i = 1; i < ys.length; i++) {
+      const xOff = pad - 16 - Math.min(22, (i - 1) * 7);
+      o += dimV(0, ys[i], xOff, `${ys[i].toFixed(2)}`);
+    }
+  } else {
+    for (let i = 0; i < xs.length - 1; i++) {
+      if (xs[i + 1] - xs[i] >= 0.4) o += dimH(xs[i], xs[i + 1], pad - 24, `${(xs[i + 1] - xs[i]).toFixed(2)}`);
+    }
+    for (let i = 0; i < ys.length - 1; i++) {
+      if (ys[i + 1] - ys[i] >= 0.4) o += dimV(ys[i], ys[i + 1], pad - 24, `${(ys[i + 1] - ys[i]).toFixed(2)}`);
+    }
   }
   o += dimH(0, fm.width, Y(fm.depth) + 22, `${fm.width.toFixed(2)} m`);
   o += dimV(0, fm.depth, X(fm.width) + 24, `${fm.depth.toFixed(2)} m`);
@@ -148,13 +168,38 @@ function renderTitleblock(m, sheetCode, sheetTitle, scale, pad, y0, bw, tb = {})
   return o;
 }
 
+function renderPresentationExtras(scale, pad, yBase, bw) {
+  let o = `<g class="escala-grafica">`;
+  const mPx = Math.min(scale, 36);
+  const sx = pad, sy = yBase;
+  // Graphic Scale Bar 0..1..2..3..5m
+  [0, 1, 2, 3, 4].forEach(i => {
+    o += `<rect x="${sx + i * mPx}" y="${sy}" width="${mPx}" height="6" fill="${i % 2 === 0 ? '#1e293b' : '#fff'}" stroke="#1e293b" stroke-width="0.8"/>`;
+  });
+  o += T(sx, sy + 16, 7.5, '0 m', 'fill="#334155"');
+  o += T(sx + 2 * mPx, sy + 16, 7.5, '2 m', 'text-anchor="middle" fill="#334155"');
+  o += T(sx + 5 * mPx, sy + 16, 7.5, '5 m (Escala Gráfica)', 'fill="#334155"');
+  // North arrow
+  const nx = pad + bw - 18, ny = sy + 8;
+  o += `<circle cx="${nx}" cy="${ny}" r="10" fill="#fff" stroke="#1e293b" stroke-width="1"/>`;
+  o += `<polygon points="${nx},${ny - 8} ${nx - 4},${ny + 5} ${nx + 4},${ny + 5}" fill="#0f172a"/>`;
+  o += T(nx - 14, ny + 3, 8, 'N', 'text-anchor="end" font-weight="700" fill="#0f172a"');
+  o += `</g>`;
+  // Materials Legend
+  o += `<g class="leyenda-materiales">`;
+  o += T(sx + 5 * mPx + 64, sy + 7, 7.5, 'LEYENDA: Muro MLINE Block #15 CSCR | Vano Vidrio Templado | Puerta >=0.90m', 'fill="#1e293b"');
+  o += `</g>`;
+  return o;
+}
+
 // Preserve original default signature toSVG(m, scale = 50, tb = {}) for backwards compatibility and golden tests,
 // while supporting multi-sheet export via toSheetSVG(m, sheetCode, opts) or tb.sheet.
 export function toSVG(m, scale = 50, tb = {}) {
   if (tb && tb.sheet) return toSheetSVG(m, tb.sheet, { scale, ...tb });
   const pad = 56, extraRamp = m.ramp ? m.ramp.d * scale + 18 : 0;
+  const extraPres = tb.showPresentation ? 28 : 0;
   const W = Math.max(520, m.width * scale + pad * 2);
-  const H = m.depth * scale + pad * 2 + 114 + extraRamp;
+  const H = m.depth * scale + pad * 2 + 114 + extraRamp + extraPres;
   const X = x => pad + x * scale, Y = y => pad + y * scale;
   let o = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Plano ${esc(m.name)}"><rect width="100%" height="100%" fill="#fff"/>`;
 
@@ -175,6 +220,11 @@ export function toSVG(m, scale = 50, tb = {}) {
     const maxChars = Math.max(6, Math.floor((r.w * scale) / 6.2));
     o += T(X(r.x + r.w / 2), Y(r.y + r.d / 2) - 1, 10, trunc(r.name, maxChars), 'text-anchor="middle" fill="#111"');
     o += T(X(r.x + r.w / 2), Y(r.y + r.d / 2) + 12, 8.5, `${(r.w * r.d).toFixed(1)} m2`, 'text-anchor="middle" fill="#555"');
+    if (tb.showInteriorDims) {
+      o += `<g class="cota-interior">` +
+        T(X(r.x + r.w / 2), Y(r.y + r.d / 2) + 23, 7.5, `${r.w.toFixed(2)}×${r.d.toFixed(2)}m`, 'text-anchor="middle" fill="#0369a1"') +
+        `</g>`;
+    }
   }
 
   // Ley 7600 wheelchair turning circle Ø 1.50m in accessible baths
@@ -187,7 +237,16 @@ export function toSVG(m, scale = 50, tb = {}) {
   }
 
   for (const w of m.walls) {
-    o += `<line x1="${X(w.x1)}" y1="${Y(w.y1)}" x2="${X(w.x2)}" y2="${Y(w.y2)}" stroke="#222" stroke-width="${w.t * scale * 0.6}" stroke-linecap="square"/>`;
+    if (tb.mlineWalls) {
+      const dx = w.x2 - w.x1, dy = w.y2 - w.y1, len = Math.hypot(dx, dy) || 1;
+      const off = ((w.t || 0.15) * scale * 0.42);
+      const nx = (-dy / len) * off, ny = (dx / len) * off;
+      o += `<g class="wall-mline"><line x1="${X(w.x1)}" y1="${Y(w.y1)}" x2="${X(w.x2)}" y2="${Y(w.y2)}" stroke="#e2e8f0" stroke-width="${off * 2}" stroke-linecap="square"/>`;
+      o += `<line x1="${(X(w.x1) + nx).toFixed(1)}" y1="${(Y(w.y1) + ny).toFixed(1)}" x2="${(X(w.x2) + nx).toFixed(1)}" y2="${(Y(w.y2) + ny).toFixed(1)}" stroke="#0f172a" stroke-width="1.2"/>`;
+      o += `<line x1="${(X(w.x1) - nx).toFixed(1)}" y1="${(Y(w.y1) - ny).toFixed(1)}" x2="${(X(w.x2) - nx).toFixed(1)}" y2="${(Y(w.y2) - ny).toFixed(1)}" stroke="#0f172a" stroke-width="1.2"/></g>`;
+    } else {
+      o += `<line x1="${X(w.x1)}" y1="${Y(w.y1)}" x2="${X(w.x2)}" y2="${Y(w.y2)}" stroke="#222" stroke-width="${w.t * scale * 0.6}" stroke-linecap="square"/>`;
+    }
   }
 
   o += renderOpeningsSvg(m.openings, X, Y, scale);
@@ -200,8 +259,12 @@ export function toSVG(m, scale = 50, tb = {}) {
     o += T(rx + rw / 2, ry + rd / 2 - 4, 8, m.ramp.label, 'text-anchor="middle" fill="#0b7a5c"') + `</g>`;
   }
 
-  o += renderCotasAndAxes(m, X, Y, pad).svg;
-  const y0 = Y(m.depth) + 42 + extraRamp, bw = W - pad * 2;
+  o += renderCotasAndAxes(m, X, Y, pad, tb.qdimMode || 'continua').svg;
+  const bw = W - pad * 2;
+  if (tb.showPresentation) {
+    o += renderPresentationExtras(scale, pad, Y(m.depth) + 34 + extraRamp, bw);
+  }
+  const y0 = Y(m.depth) + 42 + extraRamp + extraPres;
   o += renderTitleblock(m, 'A-01', 'Planta Arquitectónica Acotada', scale, pad, y0, bw, tb);
   o += '</svg>';
   return o;
@@ -466,17 +529,90 @@ export function exportAllSheetsSVG(model, opts = {}) {
   return out;
 }
 
-export function toDXF(m) {
+export function toDXF(m, opts = {}) {
   const g = [];
   const line = (a, b, c, d, layer) => g.push('0', 'LINE', '8', layer, '10', f(a), '20', f(b), '30', '0', '11', f(c), '21', f(d), '31', '0');
+  const txt = (x, y, h, s, layer = 'A-TEXT') => g.push('0', 'TEXT', '8', layer, '10', f(x), '20', f(y), '30', '0', '40', f(h), '1', String(s));
   g.push('0', 'SECTION', '2', 'ENTITIES');
-  (m.allWalls || m.walls).forEach(w => line(w.x1, w.y1, w.x2, w.y2, 'A-WALL'));
+
+  const walls = m.allWalls || m.walls || [];
+  walls.forEach(w => {
+    line(w.x1, w.y1, w.x2, w.y2, 'A-WALL');
+    if (opts.mlineWalls) {
+      const dx = w.x2 - w.x1, dy = w.y2 - w.y1, len = Math.hypot(dx, dy);
+      if (len > 1e-4) {
+        const half = (w.t || 0.15) / 2;
+        const nx = (-dy / len) * half, ny = (dx / len) * half;
+        line(w.x1 + nx, w.y1 + ny, w.x2 + nx, w.y2 + ny, 'A-WALL-MLINE');
+        line(w.x1 - nx, w.y1 - ny, w.x2 - nx, w.y2 - ny, 'A-WALL-MLINE');
+      }
+    }
+  });
+
   (m.allOpenings || m.openings).forEach(o => {
     const layer = o.kind === 'window' ? 'A-GLAZ' : 'A-DOOR';
     if (o.orient === 'V') line(o.x, o.y - o.w / 2, o.x, o.y + o.w / 2, layer);
     else line(o.x - o.w / 2, o.y, o.x + o.w / 2, o.y, layer);
   });
-  m.rooms.forEach(r => g.push('0', 'TEXT', '8', 'A-TEXT', '10', f(r.x + 0.2), '20', f(r.y + 0.3), '30', '0', '40', '0.2', '1', r.name));
+
+  m.rooms.forEach(r => {
+    txt(r.x + 0.2, r.y + 0.3, 0.2, r.name, 'A-TEXT');
+    if (opts.autoDim) {
+      // Interior dimensions on A-DIM-INT
+      line(r.x + 0.1, r.y + r.d / 2, r.x + r.w - 0.1, r.y + r.d / 2, 'A-DIM-INT');
+      txt(r.x + r.w / 2 - 0.3, r.y + r.d / 2 + 0.08, 0.14, `${r.w.toFixed(2)}x${r.d.toFixed(2)}m`, 'A-DIM-INT');
+    }
+  });
+
+  if (opts.autoDim) {
+    const qMode = opts.qdimMode || 'continua';
+    const xs = [...new Set([0, ...m.rooms.flatMap(r => [r.x, +(r.x + r.w).toFixed(2)]), m.width])].sort((a, b) => a - b);
+    const ys = [...new Set([0, ...m.rooms.flatMap(r => [r.y, +(r.y + r.d).toFixed(2)]), m.depth])].sort((a, b) => a - b);
+    if (qMode === 'ordenada') {
+      xs.forEach(x => { line(x, -0.2, x, -0.6, 'A-DIM'); txt(x, -0.78, 0.15, `+${x.toFixed(2)}`, 'A-DIM'); });
+      ys.forEach(y => { line(-0.2, y, -0.6, y, 'A-DIM'); txt(-1.1, y, 0.15, `+${y.toFixed(2)}`, 'A-DIM'); });
+    } else if (qMode === 'base') {
+      xs.slice(1).forEach((x, i) => { const dy = -0.5 - i * 0.28; line(0, dy, x, dy, 'A-DIM'); txt(x / 2, dy + 0.06, 0.15, `${x.toFixed(2)}m`, 'A-DIM'); });
+      ys.slice(1).forEach((y, i) => { const dx = -0.5 - i * 0.28; line(dx, 0, dx, y, 'A-DIM'); txt(dx - 0.35, y / 2, 0.15, `${y.toFixed(2)}m`, 'A-DIM'); });
+    } else {
+      for (let i = 0; i < xs.length - 1; i++) {
+        if (xs[i + 1] - xs[i] >= 0.3) {
+          line(xs[i], -0.55, xs[i + 1], -0.55, 'A-DIM');
+          txt((xs[i] + xs[i + 1]) / 2, -0.48, 0.15, `${(xs[i + 1] - xs[i]).toFixed(2)}m`, 'A-DIM');
+        }
+      }
+      for (let i = 0; i < ys.length - 1; i++) {
+        if (ys[i + 1] - ys[i] >= 0.3) {
+          line(-0.55, ys[i], -0.55, ys[i + 1], 'A-DIM');
+          txt(-1.15, (ys[i] + ys[i + 1]) / 2, 0.15, `${(ys[i + 1] - ys[i]).toFixed(2)}m`, 'A-DIM');
+        }
+      }
+    }
+    // Overall total perimeter dimensions
+    line(0, m.depth + 0.65, m.width, m.depth + 0.65, 'A-DIM');
+    txt(m.width / 2, m.depth + 0.75, 0.18, `TOTAL ${m.width.toFixed(2)} m`, 'A-DIM');
+    line(m.width + 0.65, 0, m.width + 0.65, m.depth, 'A-DIM');
+    txt(m.width + 0.75, m.depth / 2, 0.18, `TOTAL ${m.depth.toFixed(2)} m`, 'A-DIM');
+  }
+
+  if (opts.includeSheetFrame) {
+    const pad = 1.6;
+    const x0 = -pad, y0 = -pad, x1 = m.width + pad, y1 = m.depth + pad + 1.6;
+    line(x0, y0, x1, y0, 'A-TITLE');
+    line(x1, y0, x1, y1, 'A-TITLE');
+    line(x1, y1, x0, y1, 'A-TITLE');
+    line(x0, y1, x0, y0, 'A-TITLE');
+    // Graphic scale bar 0..1..2..5 m on A-SCALE
+    line(0, m.depth + 1.2, 5.0, m.depth + 1.2, 'A-SCALE');
+    [0, 1, 2, 3, 4, 5].forEach(tick => {
+      line(tick, m.depth + 1.12, tick, m.depth + 1.28, 'A-SCALE');
+      txt(tick, m.depth + 1.34, 0.13, `${tick}m`, 'A-SCALE');
+    });
+    // CFIA Titleblock & Materials Legend on A-TITLE
+    txt(0, m.depth + 1.75, 0.2, `CAJETIN CFIA | ${m.name} | Area ${m.quantities.area} m2 | SHA256 ${seal(m).slice(0, 12)}`, 'A-TITLE');
+    txt(0, m.depth + 2.05, 0.15, 'LEYENDA: Mamposteria Integral Block #15 CSCR | Acero Fy=4200 | Cubierta HG #26', 'A-TITLE');
+  }
+
   g.push('0', 'ENDSEC', '0', 'EOF');
   return g.join('\n') + '\n';
 }

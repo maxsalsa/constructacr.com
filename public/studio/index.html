@@ -149,29 +149,39 @@
       input[type="range"] { border: 1px solid #f2a900; }
     }
   </style>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 </head>
 <body>
 <main>
   <header>
-    <h1>Estudio CAD/BIM 2D/3D, 5 Láminas CFIA &amp; Presupuesto APU | CONSTRUCTA CR</h1>
-    <p><small>Catálogo GICM de 25 diseños originales de Costa Rica (Ley 7600, Bono CFIA, multinivel P1..P8 con escaleras en U), editor CAD con snap magnético y motor APU en vivo (CRC/USD BCCR). Referencial: requiere firma de profesional incorporado al CFIA.</small></p>
+    <div class="toolbar" style="justify-content:space-between">
+      <h1>Estudio CAD/BIM Civil 2D/3D, 5 Láminas CFIA &amp; Presupuesto APU | CONSTRUCTA CR</h1>
+      <a href="https://planos.constructacr.com/verificar" target="_blank" rel="noopener" style="color:var(--brand);font-weight:700;text-decoration:none">Verificar sello SHA-256 en planos.constructacr.com ↗</a>
+    </div>
+    <p><small>Catálogo GICM de 25 diseños de Costa Rica + plantillas civiles rápidas, muros dobles <code>MLINE</code>, acotación automática <code>QDIM</code>, 4 detalles constructivos CSCR en DXF, auditoría CAD, inventario Excel CSV, script AutoLISP (<code>.lsp</code>) y conversión de croquis/imagen a DXF con Gemini Helium ($0) + seguridad Cloudflare Turnstile.</small></p>
   </header>
 
-  <section class="card" aria-label="Catálogo GICM y generación IA">
+  <section class="card" aria-label="Catálogo GICM, Croquis a CAD y generación IA protegida con Turnstile">
     <div class="toolbar">
-      <label for="preset-sel"><strong>Catálogo GICM (25 Diseños):</strong></label>
-      <select id="preset-sel" name="preset" aria-label="Seleccionar diseño del catálogo GICM de 25 plantillas"></select>
+      <label for="preset-sel"><strong>Catálogo GICM (25 + Plantillas Civiles):</strong></label>
+      <select id="preset-sel" name="preset" aria-label="Seleccionar diseño del catálogo GICM o plantilla civil rápida"></select>
       <span id="preset-badge" class="badge"></span>
     </div>
     <p id="preset-desc" class="muted" style="margin:6px 0"></p>
     <div style="margin-top:8px">
-      <label for="t">Descripción en lenguaje natural (o edite el diseño cargado)</label>
+      <label for="t">Descripción en lenguaje natural o comando rápido (ej. «Casa 2 pisos con 3 dormitorios, 2 baños, rancho gourmet y ley 7600»)</label>
       <textarea id="t" name="descripcion" aria-label="Descripción arquitectónica de la vivienda o edificio">Casa con 3 dormitorios, 2 baños, comedor y garaje</textarea>
     </div>
     <div class="toolbar" style="margin-top:8px">
-      <label for="k">Clave Gemini (opcional, solo en memoria)</label>
+      <label for="sketch-file"><strong>Croquis / Foto de Plano a DXF:</strong></label>
+      <input id="sketch-file" name="sketch_image" type="file" accept="image/*" aria-label="Subir foto de croquis o imagen de plano para convertir a CAD DXF">
+      <button type="button" class="sec" id="btn-sketch">Convertir Croquis a CAD</button>
+      <label for="k">Clave Gemini (opcional, en memoria):</label>
       <input id="k" name="gemini_key" type="password" autocomplete="off" placeholder="opcional (gemini-helium)" aria-label="Clave API Gemini opcional en memoria">
       <button type="button" id="go">Generar desde texto</button>
+    </div>
+    <div class="toolbar" style="margin-top:8px;justify-content:space-between">
+      <div class="cf-turnstile" data-sitekey="0x4AAAAAAHKns41bx5gaMih9" data-action="cad_ai_generate" data-theme="dark"></div>
       <span id="st" role="status" aria-live="polite"></span>
     </div>
   </section>
@@ -179,6 +189,7 @@
   <div class="tablist" role="tablist" aria-label="Módulos del Estudio CONSTRUCTA CR">
     <button type="button" role="tab" id="tab-cad" aria-selected="true" tabindex="0">1. Estudio CAD 2D/3D &amp; 5 Láminas CFIA</button>
     <button type="button" role="tab" id="tab-apu" aria-selected="false" tabindex="-1">2. APU &amp; Presupuesto en Vivo (CRC / USD)</button>
+    <button type="button" role="tab" id="tab-civil" aria-selected="false" tabindex="-1">3. AutoCAD Civil: Detalles CSCR, Auditoría &amp; DXF</button>
   </div>
 
   <!-- TAB PANEL 1: CAD 2D/3D & 5 CFIA SHEETS -->
@@ -220,7 +231,27 @@
           <button type="button" class="sec" id="btn-add-win">+ Ventana</button>
           <button type="button" class="sec" id="btn-add-door">+ Puerta</button>
           <button type="button" class="sec" id="btn-auto-pack">Re-empacar planta</button>
-          <small>Tip CAD (A-01): Arrastre cualquier ambiente para moverlo con grilla magnética; arrastre su esquina inferior-derecha para redimensionar.</small>
+
+          <label for="mline-chk">
+            <input id="mline-chk" name="mline_walls" type="checkbox" checked aria-label="Dibujar muros dobles estilo AutoCAD MLINE de 15 centímetros">
+            <span>Muros MLINE (0.15m)</span>
+          </label>
+
+          <label for="intdim-chk">
+            <input id="intdim-chk" name="interior_dims" type="checkbox" checked aria-label="Mostrar cotas interiores, escala gráfica y leyenda de materiales">
+            <span>Cotas Interiores + Escala Gráfica</span>
+          </label>
+
+          <label for="qdim-sel">QDIM:</label>
+          <select id="qdim-sel" name="qdim_mode" aria-label="Seleccionar estilo de acotación rápida QDIM">
+            <option value="continua" selected>Continua (QDIM)</option>
+            <option value="base">Línea Base (0.00→X)</option>
+            <option value="ordenada">Ordenada (+X/+Y)</option>
+          </select>
+
+          <label for="cmd-in">Comando CAD:</label>
+          <input id="cmd-in" name="cad_command" type="text" placeholder="MLINE, QDIM, AUDIT, TAKEOFF, 3D..." style="width:185px" aria-label="Barra rápida de comandos estilo AutoCAD">
+          <button type="button" class="sec" id="btn-cmd">Ejecutar</button>
         </div>
       </div>
 
@@ -254,7 +285,7 @@
         <h2>Tabla Editable de Ambientes (Nivel Activo)</h2>
         <div style="overflow-x:auto">
           <table>
-            <caption><small>Edite nombre, coordenadas X/Y, ancho y fondo; valida áreas INVU y Ley 7600 en tiempo real.</small></caption>
+            <caption><small>Edite nombre, coordenadas X/Y, ancho y fondo; valida áreas INVU, Ley 7600 y triángulo de cocina en tiempo real.</small></caption>
             <thead>
               <tr>
                 <th scope="col">Ambiente</th>
@@ -273,15 +304,18 @@
       </div>
 
       <div class="card">
-        <h2>Exportación CAD / BIM &amp; Láminas CFIA</h2>
-        <div class="toolbar" role="group" aria-label="Descargas de archivos CAD y BIM">
-          <button type="button" data-f="svg">Descargar Lámina Activa (SVG)</button>
-          <button type="button" id="dl-all-sheets" class="sec">Descargar 5 Láminas CFIA (A-01..V-01)</button>
-          <button type="button" data-f="dxf">DXF (LibreCAD/AutoCAD)</button>
-          <button type="button" data-f="glb">GLB 3D</button>
-          <button type="button" data-f="obj">OBJ 3D</button>
-          <button type="button" data-f="ifc">IFC4 BIM</button>
+        <h2>Exportación Profesional AutoCAD / BIM / Excel &amp; 5 Láminas CFIA</h2>
+        <div class="toolbar" role="group" aria-label="Descargas de archivos CAD, AutoLISP, Excel y BIM">
+          <button type="button" id="dl-dxf-pro">DXF AutoCAD Editable (MLINE + QDIM + Cajetín)</button>
+          <button type="button" id="dl-lsp" class="sec">Script AutoLISP (.lsp para AutoCAD)</button>
+          <button type="button" id="dl-csv" class="sec">Inventario Bloques Excel (.csv)</button>
+          <button type="button" data-f="svg" class="sec">Lámina Activa (SVG)</button>
+          <button type="button" id="dl-all-sheets" class="sec">5 Láminas CFIA (A-01..V-01)</button>
+          <button type="button" data-f="glb" class="sec">GLB 3D</button>
+          <button type="button" data-f="obj" class="sec">OBJ 3D</button>
+          <button type="button" data-f="ifc" class="sec">IFC4 BIM</button>
         </div>
+        <p class="muted" style="margin:8px 0 0"><small>Sello criptográfico SHA-256 del modelo actual: <code id="seal-out">—</code> · Verificable en <a href="https://planos.constructacr.com/verificar" target="_blank" rel="noopener" style="color:var(--brand)">planos.constructacr.com/verificar</a></small></p>
       </div>
     </div>
   </div>
@@ -359,13 +393,63 @@
       </div>
     </div>
   </div>
+
+  <!-- TAB PANEL 3: AUTOCAD CIVIL 5 APPS (DETAILS DXF, CAD/DXF AUDIT, TAKEOFF EXCEL, AUTOLISP) -->
+  <div id="panel-civil" role="tabpanel" aria-labelledby="tab-civil" hidden="until-found">
+    <div>
+      <div class="grid-2">
+        <div class="card">
+          <h2>1. Detalles Constructivos CFIA / CSCR Editables en DXF</h2>
+          <div class="toolbar">
+            <label for="det-sel">Detalle:</label>
+            <select id="det-sel" name="constructive_detail" aria-label="Seleccionar detalle constructivo CFIA CSCR para visualizar y descargar en DXF"></select>
+            <button type="button" id="btn-det-dxf">Descargar Detalle (.dxf AutoCAD)</button>
+            <button type="button" class="sec" id="btn-det-svg">Detalle (.svg)</button>
+          </div>
+          <div id="det-preview" class="viewport-box" style="margin-top:10px"></div>
+        </div>
+
+        <div class="card">
+          <h2>2. Auditoría Automática CAD / BIM &amp; Lector DXF Externo</h2>
+          <div class="kpi-row" id="audit-kpis"></div>
+          <ul id="audit-list" role="status" aria-live="polite"></ul>
+          <hr style="border:0;border-top:1px solid var(--border);margin:12px 0">
+          <div class="toolbar">
+            <label for="dxf-audit-file"><strong>Auditar archivo .DXF externo:</strong></label>
+            <input id="dxf-audit-file" name="external_dxf_audit" type="file" accept=".dxf,text/plain" aria-label="Subir archivo DXF externo para auditar duplicidades y capas">
+          </div>
+          <p id="dxf-audit-out" class="muted" style="margin:8px 0 0"><small>Suba cualquier .DXF para detectar líneas duplicadas, micro-segmentos y capas fuera de norma AIA/CFIA.</small></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>3. Flujo Rápido en AutoCAD Desktop (DXF Editable + AutoLISP + Excel)</h2>
+        <p class="muted" style="margin:4px 0 10px">Para abrir o dibujar automáticamente en AutoCAD 2020–2027 o LibreCAD sin perder capas ni cotas:</p>
+        <div class="toolbar">
+          <button type="button" id="btn-civil-dxf">1. Descargar Planta DXF (Capas AIA + MLINE + QDIM)</button>
+          <button type="button" class="sec" id="btn-civil-lsp">2. Descargar AutoLISP (.lsp → APPLOAD → CONSTRUCTACR)</button>
+          <button type="button" class="sec" id="btn-civil-csv">3. Exportar Inventario de Bloques a Excel (.csv)</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </main>
 
 <script type="module">
 import { buildModel, estimateCost, getFloorModel, snapToGrid, MIN_AREA } from '../../src/cad/bim.mjs';
-import { toSVG, toSheetSVG, exportAllSheetsSVG, toDXF, toGLB, toOBJ, toIFC } from '../../src/cad/export.mjs';
-import { proseToModel } from '../../src/cad/gemini.mjs';
+import { toSVG, toSheetSVG, exportAllSheetsSVG, toDXF, toGLB, toOBJ, toIFC, seal } from '../../src/cad/export.mjs';
+import { proseToModel, imageSketchToModel } from '../../src/cad/gemini.mjs';
 import { CATALOG_25, getCatalogPreset } from '../../src/cad/catalog25.mjs';
+import {
+  CONSTRUCTIVE_DETAILS,
+  generateConstructiveDetailDXF,
+  generateConstructiveDetailSVG,
+  auditCAD,
+  auditDXFText,
+  extractBlocksTakeoffCSV,
+  toAutoLISP,
+  CIVIL_EXTRA_TEMPLATES,
+} from '../../src/cad/civilTools.mjs';
 import {
   createBudgetFromModel,
   calculateBudget,
@@ -383,8 +467,8 @@ let activeSheet = 'A-01';
 let dragState = null;
 
 // --- Tablist wiring (selection follows focus + beforematch for hidden=until-found) ---
-const tabs = [ $('tab-cad'), $('tab-apu') ];
-const panels = [ $('panel-cad'), $('panel-apu') ];
+const tabs = [ $('tab-cad'), $('tab-apu'), $('tab-civil') ];
+const panels = [ $('panel-cad'), $('panel-apu'), $('panel-civil') ];
 function selectTab(idx, focusIt = false) {
   tabs.forEach((t, i) => {
     const sel = i === idx;
@@ -395,6 +479,7 @@ function selectTab(idx, focusIt = false) {
   });
   if (focusIt) tabs[idx].focus();
   if (idx === 1 && budget) renderBudgetUI();
+  if (idx === 2) renderCivilToolsUI();
 }
 tabs.forEach((t, idx) => {
   t.addEventListener('click', () => selectTab(idx));
@@ -408,14 +493,28 @@ tabs.forEach((t, idx) => {
 });
 panels.forEach((p, idx) => p.addEventListener('beforematch', () => selectTab(idx)));
 
-// --- Populate 25 GICM Presets ---
+// --- Populate 25 GICM Presets + Extra Fast Civil/Gourmet Templates ---
 const presetSel = $('preset-sel');
-CATALOG_25.forEach(p => {
+[...CATALOG_25, ...CIVIL_EXTRA_TEMPLATES].forEach(p => {
   const opt = document.createElement('option');
   opt.value = p.id;
   opt.textContent = `${p.code} · [${p.category}] ${p.name}`;
   presetSel.append(opt);
 });
+
+const detSel = $('det-sel');
+CONSTRUCTIVE_DETAILS.forEach(d => {
+  const opt = document.createElement('option');
+  opt.value = d.id;
+  opt.textContent = `${d.code} · ${d.name}`;
+  detSel.append(opt);
+});
+
+function lookupAnyPreset(id) {
+  const extra = CIVIL_EXTRA_TEMPLATES.find(t => t.id === id);
+  if (extra) return structuredClone(extra);
+  return getCatalogPreset(id) || getCatalogPreset(CATALOG_25[0].id);
+}
 
 function syncLevelSelector(levels) {
   const sel = $('level-sel');
@@ -431,7 +530,7 @@ function syncLevelSelector(levels) {
 }
 
 function loadPreset(id) {
-  const p = getCatalogPreset(id) || getCatalogPreset(CATALOG_25[0].id);
+  const p = lookupAnyPreset(id);
   $('preset-desc').textContent = p.description;
   $('preset-badge').textContent = p.ley7600 ? `Ley 7600 · ${p.levels}N` : `${p.levels} Nivel(es)`;
   $('ley7600-chk').checked = Boolean(p.ley7600);
@@ -707,6 +806,19 @@ function renderRoomTable() {
   });
 }
 
+function getSvgOptions() {
+  return {
+    scale: 48,
+    level: activeLevel,
+    showGrid: true,
+    snapM: Number($('snap-sel').value) || 0.1,
+    mlineWalls: $('mline-chk').checked,
+    showInteriorDims: $('intdim-chk').checked,
+    showPresentation: $('intdim-chk').checked,
+    qdimMode: $('qdim-sel').value || 'continua',
+  };
+}
+
 function renderCAD(rebuildTable = true) {
   const res = buildModel(spec);
   const wr = $('wr');
@@ -722,15 +834,39 @@ function renderCAD(rebuildTable = true) {
   spec.rooms = M.allRooms.map(r => ({ ...r }));
   if (rebuildTable) renderRoomTable();
 
-  const snapM = Number($('snap-sel').value) || 0.1;
   $('sheet-heading').textContent = `Plano 2D · ${activeSheet} (Nivel P${activeLevel}/${M.levels})`;
-  $('p2').innerHTML = toSheetSVG(M, activeSheet, { scale: 48, level: activeLevel, showGrid: true, snapM });
+  $('p2').innerHTML = toSheetSVG(M, activeSheet, getSvgOptions());
+  $('seal-out').textContent = seal(M).slice(0, 24);
   attachInteractive2D();
   draw3D();
 
-  wr.innerHTML = res.warnings.map(w => `<li class="w">Aviso: ${w.replace(/</g, '&lt;')}</li>`).join('');
+  const aud = auditCAD(M);
+  const allWarns = [
+    ...res.warnings,
+    ...(aud.kitchenErgonomics.present ? [aud.kitchenErgonomics.note] : []),
+  ];
+  wr.innerHTML = allWarns.map(w => `<li class="w">${w.replace(/</g, '&lt;')}</li>`).join('');
   const est = estimateCost(M);
-  $('st').textContent = `${M.quantities.area} m² (${M.levels}N) | ${M.quantities.doors} puertas, ${M.quantities.windows} ventanas | Est. CRC ${est.low.toLocaleString('es-CR')}–${est.high.toLocaleString('es-CR')} | ${res.warnings.length} avisos`;
+  $('st').textContent = `${M.quantities.area} m² (${M.levels}N) | Score CAD ${aud.score}/100 | ${M.quantities.doors} puertas, ${M.quantities.windows} ventanas | Est. CRC ${est.low.toLocaleString('es-CR')}–${est.high.toLocaleString('es-CR')}`;
+}
+
+function renderCivilToolsUI() {
+  const detId = detSel.value || CONSTRUCTIVE_DETAILS[0].id;
+  $('det-preview').innerHTML = generateConstructiveDetailSVG(detId);
+  if (!M) return;
+  const aud = auditCAD(M);
+  $('audit-kpis').innerHTML = `
+    <div class="kpi"><small>Puntaje Calidad CAD</small><strong>${aud.score} / 100</strong></div>
+    <div class="kpi"><small>Muros Auditados</small><strong>${aud.totalWalls} muros</strong></div>
+    <div class="kpi"><small>Vanos (Puertas/Vent.)</small><strong>${aud.totalOpenings} vanos</strong></div>
+    <div class="kpi"><small>Triángulo Cocina</small><strong>${aud.kitchenErgonomics.present ? aud.kitchenErgonomics.perimeterM + ' m' : 'N/A'}</strong></div>
+  `;
+  const ul = $('audit-list');
+  if (!aud.issues.length) {
+    ul.innerHTML = `<li style="color:var(--ok)">0 duplicidades, 0 micro-segmentos, 0 solapes. Capas AIA/CFIA listas para AutoCAD. ${aud.kitchenErgonomics.note}</li>`;
+  } else {
+    ul.innerHTML = aud.issues.map(it => `<li class="${it.severity === 'error' ? 'e' : 'w'}">[${it.code}] ${it.message.replace(/</g, '&lt;')}</li>`).join('');
+  }
 }
 
 function renderBudgetUI() {
@@ -816,6 +952,7 @@ function renderBudgetUI() {
 function renderAll() {
   renderCAD(true);
   renderBudgetUI();
+  renderCivilToolsUI();
 }
 
 // --- Event bindings ---
@@ -829,6 +966,9 @@ $('levels-count').onchange = () => {
   renderAll();
 };
 $('snap-sel').onchange = () => renderCAD(false);
+$('mline-chk').onchange = () => renderCAD(false);
+$('intdim-chk').onchange = () => renderCAD(false);
+$('qdim-sel').onchange = () => renderCAD(false);
 $('ley7600-chk').onchange = () => {
   spec.ley7600 = $('ley7600-chk').checked;
   if (spec.ley7600 && !spec.accessibility) {
@@ -839,6 +979,33 @@ $('ley7600-chk').onchange = () => {
 $('yaw').oninput = draw3D;
 $('roof-chk').onchange = draw3D;
 $('mode3d-sel').onchange = draw3D;
+
+// AutoCAD Quick Command Bar
+function runCadCommand() {
+  const raw = ($('cmd-in').value || '').trim().toUpperCase();
+  if (!raw) return;
+  if (raw === 'MLINE' || raw === 'ML') {
+    $('mline-chk').checked = !$('mline-chk').checked;
+    renderCAD(false);
+  } else if (raw.startsWith('QDIM') || raw === 'QDM') {
+    const modes = ['continua', 'base', 'ordenada'];
+    const cur = modes.indexOf($('qdim-sel').value);
+    $('qdim-sel').value = modes[(cur + 1) % modes.length];
+    renderCAD(false);
+  } else if (raw === 'AUDIT' || raw === 'OVERKILL') {
+    selectTab(2, true);
+  } else if (raw === 'TAKEOFF' || raw === 'EXCEL' || raw === 'CSV') {
+    if (M) triggerDownload(extractBlocksTakeoffCSV(M), 'text/csv;charset=utf-8', 'inventario-bloques-constructacr.csv');
+  } else if (raw === 'LSP' || raw === 'APPLOAD') {
+    if (M) triggerDownload(toAutoLISP(M, { level: activeLevel }), 'text/plain;charset=utf-8', 'constructacr-autocad.lsp');
+  } else if (raw === '3D' || raw === '3DORBIT') {
+    $('yaw').value = String((Number($('yaw').value) + 45) % 360);
+    draw3D();
+  }
+  $('st').textContent = `Comando CAD ejecutado: ${raw}`;
+}
+$('btn-cmd').onclick = runCadCommand;
+$('cmd-in').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); runCadCommand(); } });
 
 $('btn-add-room').onclick = () => {
   const n = spec.rooms.length + 1;
@@ -866,9 +1033,7 @@ $('btn-auto-pack').onclick = () => {
   renderAll();
 };
 
-async function runFromProse() {
-  $('st').textContent = 'Generando modelo…';
-  const r = await proseToModel($('t').value, { apiKey: $('k').value.trim() || undefined });
+function applyGeneratedResult(r) {
   if (!r.ok) { $('st').textContent = 'Errores: ' + r.errors.join('; '); return; }
   activeLevel = 1;
   spec = {
@@ -876,15 +1041,64 @@ async function runFromProse() {
     ceiling: r.model.ceiling,
     levels: r.model.levels || 1,
     ley7600: Boolean(r.model.ley7600),
+    accessibility: r.model.accessibility ? structuredClone(r.model.accessibility) : undefined,
     rooms: r.model.allRooms.map(rm => ({ ...rm })),
     openings: [],
   };
+  $('ley7600-chk').checked = spec.ley7600;
   syncLevelSelector(spec.levels);
   budget = createBudgetFromModel(r.model);
   renderAll();
   $('st').textContent += ` | fuente: ${r.source}`;
+  if (window.turnstile && typeof window.turnstile.reset === 'function') {
+    try { window.turnstile.reset(); } catch { /* ignore */ }
+  }
+}
+
+async function runFromProse() {
+  $('st').textContent = 'Generando modelo BIM…';
+  const r = await proseToModel($('t').value, { apiKey: $('k').value.trim() || undefined });
+  applyGeneratedResult(r);
 }
 $('go').onclick = runFromProse;
+
+$('btn-sketch').onclick = async () => {
+  const file = $('sketch-file').files?.[0];
+  if (!file) {
+    $('st').textContent = 'Seleccione primero una imagen o foto de croquis (PNG/JPG/WebP) o use Generar desde texto.';
+    return;
+  }
+  $('st').textContent = 'Digitalizando croquis a CAD editable…';
+  const b64 = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+  const r = await imageSketchToModel(b64, file.type || 'image/png', $('t').value, {
+    apiKey: $('k').value.trim() || undefined,
+  });
+  applyGeneratedResult(r);
+};
+
+// Constructive Details & External DXF Auditor bindings
+detSel.onchange = renderCivilToolsUI;
+$('btn-det-dxf').onclick = () => {
+  const id = detSel.value || CONSTRUCTIVE_DETAILS[0].id;
+  triggerDownload(generateConstructiveDetailDXF(id), 'application/dxf', `detalle-${id}.dxf`);
+};
+$('btn-det-svg').onclick = () => {
+  const id = detSel.value || CONSTRUCTIVE_DETAILS[0].id;
+  triggerDownload(generateConstructiveDetailSVG(id), 'image/svg+xml', `detalle-${id}.svg`);
+};
+$('dxf-audit-file').onchange = async () => {
+  const file = $('dxf-audit-file').files?.[0];
+  if (!file) return;
+  const txt = await file.text();
+  const rep = auditDXFText(txt);
+  $('dxf-audit-out').textContent =
+    `Archivo ${file.name}: ${rep.totalEntities} entidades | ${rep.duplicateEntities} líneas duplicadas | ${rep.zeroOrMicroEntities} micro-segmentos (<5cm) | Capas: ${rep.layersUsed.join(', ') || 'ninguna'} | Fuera de estándar AIA: ${rep.nonStandardLayers.join(', ') || '0 (OK)'}`;
+};
 
 // Budget controls
 $('ver-sel').onchange = () => {
@@ -917,9 +1131,30 @@ $('btn-dl-pdf').onclick = () => {
   triggerDownload(pdf, 'application/pdf', `cotizacion-apu-${budget.activeVersion.toLowerCase().replace(/\s+/g, '-')}.pdf`);
 };
 
+function downloadProDXF() {
+  if (!M) return;
+  const dxf = toDXF(M, {
+    mlineWalls: $('mline-chk').checked,
+    autoDim: true,
+    qdimMode: $('qdim-sel').value || 'continua',
+    includeSheetFrame: true,
+  });
+  triggerDownload(dxf, 'application/dxf', `plano-autocad-${M.id || 'constructacr'}-P${activeLevel}.dxf`);
+}
+$('dl-dxf-pro').onclick = downloadProDXF;
+$('btn-civil-dxf').onclick = downloadProDXF;
+
+const downloadLsp = () => { if (M) triggerDownload(toAutoLISP(M, { level: activeLevel }), 'text/plain;charset=utf-8', `constructacr-P${activeLevel}.lsp`); };
+$('dl-lsp').onclick = downloadLsp;
+$('btn-civil-lsp').onclick = downloadLsp;
+
+const downloadCsv = () => { if (M) triggerDownload(extractBlocksTakeoffCSV(M), 'text/csv;charset=utf-8', `inventario-bloques-constructacr.csv`); };
+$('dl-csv').onclick = downloadCsv;
+$('btn-civil-csv').onclick = downloadCsv;
+
 const FM = {
-  svg: [m => toSheetSVG(m, activeSheet, { level: activeLevel }), 'image/svg+xml'],
-  dxf: [toDXF, 'application/dxf'],
+  svg: [m => toSheetSVG(m, activeSheet, getSvgOptions()), 'image/svg+xml'],
+  dxf: [m => toDXF(m, { mlineWalls: true, autoDim: true, qdimMode: $('qdim-sel').value, includeSheetFrame: true }), 'application/dxf'],
   glb: [toGLB, 'model/gltf-binary'],
   obj: [toOBJ, 'text/plain'],
   ifc: [toIFC, 'application/x-step'],
@@ -935,13 +1170,13 @@ document.querySelectorAll('[data-f]').forEach(b => {
 });
 $('dl-all-sheets').onclick = () => {
   if (!M) return;
-  const all = exportAllSheetsSVG(M, { level: activeLevel });
+  const all = exportAllSheetsSVG(M, getSvgOptions());
   Object.entries(all).forEach(([code, svg], i) => {
     setTimeout(() => triggerDownload(svg, 'image/svg+xml', `lamina-${code}-P${activeLevel}.svg`), i * 160);
   });
 };
 
-// Initial load: preset #2 (Ley 7600) or #3 (Casa Familiar 3D/2B) -> start on GICM-03
+// Initial load: preset #3 (Casa Familiar 3D/2B)
 presetSel.value = 'gicm-03-familiar-3d2b';
 loadPreset(presetSel.value);
 </script>
